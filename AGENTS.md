@@ -1,13 +1,21 @@
-<!-- convex-ai-start -->
+# Lazarus Android
 
-This project uses [Convex](https://convex.dev) as its backend.
+This repository is a native Android app. Use Kotlin, Jetpack Compose, Material 3, and Room. Do not reintroduce React Native, Expo, a WebView, a web build, or a backend for the workout flow.
 
-When working on Convex code, **always read
-`convex/_generated/ai/guidelines.md` first** for important guidelines on
-how to correctly use Convex APIs and patterns. The file contains rules that
-override what you may have learned about Convex from training data.
+## Data safety
 
-Convex agent skills for common tasks can be installed by running
-`npx convex ai-files install`.
+- Room is the source of truth. All core reads and writes must work offline.
+- Persist input drafts. Never report a write as saved until its database operation succeeds.
+- Keep related writes transactional. Preserve the single-active-workout invariant.
+- Never use destructive Room migrations. Commit exported schemas and test explicit migrations when changing a released schema.
+- Restore must validate a backup before deleting anything and replace data in one transaction. Do not merge backups silently.
+- No network, account, analytics, or automatic cloud backup for this MVP. Manual export uses the Android document picker. Backup files contain private, unencrypted training data.
+- Never clear an installed app's storage without checking that it is a disposable test installation. UI instrumentation tests intentionally reset only the debug fixture.
 
-<!-- convex-ai-end -->
+## Development
+
+Use JDK 17 and `./gradlew`, not the system Gradle installation. Keep local SDK paths, credentials, APKs, generated build output, and signing keys out of version control. The debug package has a `.debug` suffix to isolate it from release data.
+
+Run `./gradlew testDebugUnitTest lintDebug` and `./gradlew connectedDebugAndroidTest` after relevant changes. Test persistence after force-stop and backup/restore through the real Android file picker when changing those paths.
+
+Prefer standard Material components, 48 dp touch targets, native keyboard behavior, accessible labels, and system dark mode. Keep set entry fast. Avoid decorative motion during repeated workout actions.

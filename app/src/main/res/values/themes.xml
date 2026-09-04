@@ -1,0 +1,10 @@
+<resources>
+    <style name="Theme.Lazarus" parent="android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:fontFamily">sans</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowActionModeOverlay">true</item>
+        <item name="android:windowBackground">#F7F9F2</item>
+        <item name="android:colorAccent">#386A20</item>
+    </style>
+    <color name="launcher_background">#D0EDB5</color>
+</resources>
