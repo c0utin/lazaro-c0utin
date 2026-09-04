@@ -3,11 +3,13 @@ package com.lazarus.training
 import android.app.Application
 import androidx.room.Room
 import com.lazarus.training.data.LazarusDatabase
+import com.lazarus.training.data.MIGRATION_1_2
 import com.lazarus.training.data.TrainingRepository
 
 class LazarusApplication : Application() {
     private val database by lazy {
-        Room.databaseBuilder(this, LazarusDatabase::class.java, "lazarus.db").build()
+        Room.databaseBuilder(this, LazarusDatabase::class.java, "lazarus.db")
+            .addMigrations(MIGRATION_1_2).build()
     }
     val repository by lazy { TrainingRepository(database) }
 }

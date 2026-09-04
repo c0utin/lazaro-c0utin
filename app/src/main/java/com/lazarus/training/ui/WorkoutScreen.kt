@@ -60,6 +60,9 @@ import com.lazarus.training.data.Workout
 import com.lazarus.training.data.WorkoutExercise
 import com.lazarus.training.data.WorkoutSet
 import com.lazarus.training.data.tonnage
+import com.lazarus.training.data.muscleLabels
+import com.lazarus.training.data.muscleSummary
+import com.lazarus.training.data.muscleVolume
 import kotlinx.coroutines.delay
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -69,6 +72,7 @@ import androidx.lifecycle.repeatOnLifecycle
 fun WorkoutScreen(workout: Workout, data: TrainingData, vm: TrainingViewModel, onAdd: () -> Unit) {
     val editable = workout.completedAt == null
     val sets = data.workoutSets(workout.id)
+    val volume = muscleVolume(data, workout.id)
     LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
         item {
             Column(Modifier.padding(4.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -90,6 +94,19 @@ fun WorkoutScreen(workout: Workout, data: TrainingData, vm: TrainingViewModel, o
                 Text("Add exercise", Modifier.padding(start = 8.dp))
             }
         }
+        workout.notes?.takeIf { it.isNotBlank() }?.let { notes ->
+            item { InfoCard("Workout notes", notes) }
+        }
+        if (volume.isNotEmpty()) item {
+            InfoCard("Muscle volume", "Completed working sets. Secondary contributions count as half a set.") {
+                volume.entries.sortedByDescending { it.value }.forEach { (muscle, count) ->
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text(muscleLabels.getValue(muscle))
+                        Text("${number(count)} ${if (count == 1.0) "set" else "sets"}")
+                    }
+                }
+            }
+        }
         item { Spacer(Modifier.height(16.dp)) }
     }
 }
@@ -102,7 +119,7 @@ private fun ExerciseBlock(entry: WorkoutExercise, exercise: Exercise, data: Trai
         Column(Modifier.padding(vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(exercise.name, style = MaterialTheme.typography.titleLarge)
-                Text(exercise.muscle, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+                Text(exercise.muscleSummary(), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
                 if (editable && previous.isNotEmpty()) {
                     Text("Last time: " + previous.joinToString(" · ") { "${it.weight} × ${it.reps}" }, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }

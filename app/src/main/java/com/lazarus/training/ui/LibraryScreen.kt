@@ -34,6 +34,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.lazarus.training.data.Exercise
 import com.lazarus.training.data.muscleGroups
+import com.lazarus.training.data.muscleSummary
 
 @Composable
 fun LibraryScreen(
@@ -44,7 +45,7 @@ fun LibraryScreen(
 ) {
     var query by rememberSaveable { mutableStateOf("") }
     var creating by rememberSaveable { mutableStateOf(false) }
-    val filtered = exercises.filter { it.name.contains(query, true) || it.muscle.contains(query, true) }
+    val filtered = exercises.filter { it.name.contains(query, true) || it.muscleSummary().contains(query, true) }
     LazyColumn(contentPadding = PaddingValues(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         item {
             SectionHeading(if (onPick == null) "Your exercise library" else "Add an exercise", "Search by exercise or muscle. Everything is available offline.")
@@ -61,7 +62,7 @@ fun LibraryScreen(
             val added = exercise.id in selected
             ListItem(
                 headlineContent = { Text(exercise.name) },
-                supportingContent = { Text(exercise.muscle) },
+                supportingContent = { Text(exercise.muscleSummary()) },
                 trailingContent = {
                     if (onPick != null) Icon(if (added) Icons.Rounded.Check else Icons.Rounded.Add, if (added) "Already added" else null)
                 },

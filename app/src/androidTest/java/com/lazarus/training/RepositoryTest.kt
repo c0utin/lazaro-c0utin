@@ -5,6 +5,11 @@ import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.lazarus.training.data.Backup
+import com.lazarus.training.data.Exercise
+import com.lazarus.training.data.MuscleContribution
+import com.lazarus.training.data.WorkoutExercise
+import com.lazarus.training.data.WorkoutSet
+import com.lazarus.training.data.muscleVolume
 import com.lazarus.training.data.LazarusDatabase
 import com.lazarus.training.data.SetField
 import com.lazarus.training.data.TrainingRepository
@@ -30,6 +35,29 @@ class RepositoryTest {
     }
     @Before fun setup() { open() }
     @After fun cleanup() { db.close(); context.deleteDatabase(name) }
+
+    @Test fun importedRecordsRoundTripAndPrefilledSetsDoNotReuseProvenance() = runBlocking {
+        val source = Backup(
+            exercises = listOf(Exercise("e", "Bench press", "Chest", listOf(MuscleContribution("chest", "primary", 1.0), MuscleContribution("triceps", "secondary", 0.5)), convexSourceJson = """{"_id":"e","ownerId":"original-owner"}""")),
+            workouts = listOf(Workout("w", "Workout", 1000, 2000, notes = "Original note")),
+            entries = listOf(WorkoutExercise("we", "w", "e", 0, 1100)),
+            sets = listOf(WorkoutSet("s", "we", 0, "60", "10", completed = true, createdAt = 1200, convexSourceJson = """{"_id":"s","clientId":"old-client"}""")),
+        )
+        repository.restore(source)
+        val exported = repository.backup()
+        assertEquals(source.exercises, exported.exercises)
+        assertEquals(source.workouts, exported.workouts)
+        assertEquals(source.entries, exported.entries)
+        assertEquals(source.sets, exported.sets)
+        assertEquals(mapOf("chest" to 1.0, "triceps" to 0.5), muscleVolume(repository.snapshot(), "w"))
+        val next = repository.startWorkout()
+        repository.addToWorkout(next, "e")
+        val data = repository.snapshot()
+        val copied = data.setsFor(data.entriesFor(next).single().id).single()
+        assertNull(copied.convexSourceJson)
+        assertNotNull(copied.createdAt)
+        repository.backup().validate()
+    }
 
     @Test fun draftsCompletedSetsAndTimerSurviveDatabaseReopen() = runBlocking {
         repository.seed()

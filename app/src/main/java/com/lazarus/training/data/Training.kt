@@ -18,7 +18,35 @@ fun estimatedOneRepMax(weight: Double, reps: Int): Double = when {
 fun tonnage(sets: List<WorkoutSet>): Double = sets.filter { it.completed && !it.warmup && setError(it) == null }
     .sumOf { (parseWeight(it.weight) ?: 0.0) * (it.reps.toIntOrNull() ?: 0) }
 
-val muscleGroups = listOf("Chest", "Back", "Shoulders", "Quads", "Hamstrings", "Glutes", "Biceps", "Triceps", "Calves", "Core", "Full body")
+val muscleLabels = linkedMapOf(
+    "chest" to "Chest", "back" to "Back", "shoulders" to "Shoulders",
+    "front-delts" to "Front delts", "side-delts" to "Side delts", "rear-delts" to "Rear delts",
+    "lats" to "Lats", "traps" to "Traps", "quads" to "Quads", "hamstrings" to "Hamstrings",
+    "glutes" to "Glutes", "adductors" to "Adductors", "biceps" to "Biceps", "triceps" to "Triceps",
+    "forearms" to "Forearms", "calves" to "Calves", "abs" to "Abs", "core" to "Core", "full-body" to "Full body",
+)
+val muscleGroups = muscleLabels.values.toList()
+
+fun Exercise.contributions(): List<MuscleContribution> = this.muscleGroups.ifEmpty {
+    listOf(MuscleContribution(muscleLabels.entries.first { it.value == muscle }.key, "primary", 1.0))
+}
+
+fun Exercise.muscleSummary(): String = contributions().joinToString(" · ") {
+    muscleLabels.getValue(it.muscleGroup) + if (it.priority == "secondary") " ½" else ""
+}
+
+fun muscleVolume(data: TrainingData, workoutId: String): Map<String, Double> {
+    val totals = mutableMapOf<String, Double>()
+    for (entry in data.entriesFor(workoutId)) {
+        val exercise = data.exercises.firstOrNull { it.id == entry.exerciseId } ?: continue
+        val completed = data.setsFor(entry.id).count { it.completed && !it.warmup && setError(it) == null }
+        if (completed == 0) continue
+        for (group in exercise.contributions()) {
+            totals[group.muscleGroup] = (totals[group.muscleGroup] ?: 0.0) + completed * group.volumeMultiplier
+        }
+    }
+    return totals
+}
 
 val starterExercises = listOf(
     "Barbell bench press" to "Chest",

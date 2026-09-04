@@ -6,6 +6,7 @@ import androidx.room.Insert
 import androidx.room.Query
 import androidx.room.RoomDatabase
 import androidx.room.Update
+import androidx.room.TypeConverters
 
 @Dao
 interface TrainingDao {
@@ -32,7 +33,8 @@ interface TrainingDao {
     @Query("DELETE FROM exercises") suspend fun clearExercises()
 }
 
-@Database(entities = [AppMetadata::class, Exercise::class, Workout::class, WorkoutExercise::class, WorkoutSet::class], version = 1, exportSchema = true)
+@Database(entities = [AppMetadata::class, Exercise::class, Workout::class, WorkoutExercise::class, WorkoutSet::class], version = 2, exportSchema = true)
+@TypeConverters(MuscleConverters::class)
 abstract class LazarusDatabase : RoomDatabase() {
     abstract fun trainingDao(): TrainingDao
 }

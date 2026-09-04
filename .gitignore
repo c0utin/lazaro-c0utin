@@ -9,3 +9,9 @@ local.properties
 .DS_Store
 captures/
 .env*
+__pycache__/
+*.db
+*.db-wal
+*.db-shm
+snapshot_*.zip
+lazarus-convex*.json

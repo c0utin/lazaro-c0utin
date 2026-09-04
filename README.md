@@ -11,7 +11,8 @@ A native, local-first Android training log. Kotlin, Jetpack Compose, Material 3,
 - Start a 90-second rest on completion. Add 30 seconds, skip, or restart. The stored deadline survives app restarts.
 - Previous working sets prefill the next workout. Completed workout history and volume exclude unchecked sets and warm-ups as appropriate.
 - Delete a set with Undo. Discarding a workout requires confirmation.
-- Manual, versioned JSON backup and restore through Android's Storage Access Framework.
+- Manual, versioned JSON backup and restore through Android's Storage Access Framework. Reads backup versions 1 and 2; new exports use version 2.
+- Local Convex snapshot converter, preserved muscle contributions, weighted muscle volume, and imported workout notes. See [migration instructions](docs/convex-migration.md).
 - System light/dark mode, Material You dynamic colors on Android 12+, native keyboard/focus, and completion haptics.
 
 Backups can go to Google Drive **if its document provider is installed**. The app writes a document; the provider handles uploading it. There is no automatic backup or synchronization. Backup files are not encrypted. Keep a copy outside the phone before uninstalling or clearing app storage.
@@ -44,6 +45,7 @@ The debug application ID is `com.lazarus.training.debug`; release uses `com.laza
 ## Verify
 
 ```sh
+python3 -m unittest discover -s scripts/tests -v
 ./gradlew testDebugUnitTest lintDebug
 ./gradlew connectedDebugAndroidTest
 ./gradlew assembleRelease
@@ -71,14 +73,14 @@ scripts/run-android.sh  Build, install, and launch
 
 UI reads consistent snapshots from Room. A single ViewModel command queue orders field edits, completion, export, and restore. Repository transactions enforce the workout invariants. There is no optimistic server state and no sync queue.
 
-Backups contain a required format identifier and version, creation time, exercises, workouts, workout exercises, and sets. Reads are capped at 20 MB. Restore validates IDs, relationships, dates, counts, and completed set values before replacing all training records in one database transaction. It does not merge records. Internal first-run metadata is not part of the export.
+Backups contain a required format identifier and version, creation time, exercises, workouts, workout exercises, and sets. Version 2 adds muscle contributions, creation/update dates, workout notes, and optional original Convex documents. `convexSourceJson` is archival provenance from migration time; live fields remain authoritative after edits. Room schema 2 has an explicit, tested migration from schema 1. Reads are capped at 20 MB. Restore validates IDs, relationships, dates, counts, and completed set values before replacing all training records in one database transaction. It does not merge records. Internal first-run metadata is not part of the export.
 
 ## Scope and limitations
 
 - Android 8.0+; kg and reps only. No routines, pounds, charts, exercise photos, or historical workout editing yet.
 - Rest timers show the correct remaining time when reopened but do not deliver background notifications or alarms. Changing the device clock can affect them.
 - No automatic cloud backup. Android's automatic app backup and device transfer are explicitly disabled; use Export backup.
-- The export format belongs to this native app. It does not import the old Convex database export yet.
+- Convert Convex ZIP snapshots with `scripts/migrate_convex.py` before importing. The converter refuses snapshots with exercise pictures or unsupported nonempty tables rather than silently dropping them.
 - The old Svelte/Convex/Expo code remains in JJ history. This rewrite does not delete or migrate any deployed service or production data.
 
 ## Manual acceptance checks

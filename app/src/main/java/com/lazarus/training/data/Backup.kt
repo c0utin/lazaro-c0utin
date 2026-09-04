@@ -6,11 +6,13 @@ import kotlinx.serialization.Required
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.jsonPrimitive
 
 @Serializable
 data class Backup(
     @Required val format: String = "lazarus-backup",
-    @Required val version: Int = 1,
+    @Required val version: Int = 2,
     val createdAt: Long = System.currentTimeMillis(),
     val exercises: List<Exercise>,
     val workouts: List<Workout>,
@@ -19,7 +21,7 @@ data class Backup(
 ) {
     fun validate() {
         require(format == "lazarus-backup") { "This is not a Lazarus backup." }
-        require(version == 1) { "This backup needs a different app version. Supported format: 1." }
+        require(version in 1..2) { "This backup needs a different app version. Supported formats: 1 and 2." }
         require(createdAt in 1..MAX_TIMESTAMP) { "Invalid backup date." }
         require(exercises.size <= 10_000 && workouts.size <= 20_000 && entries.size <= 100_000 && sets.size <= 200_000) { "This backup contains too many records." }
         fun checkIds(ids: List<String>) {
@@ -31,8 +33,28 @@ data class Backup(
         checkIds(sets.map { it.id })
         require(workouts.count { it.completedAt == null } <= 1) { "Backup has more than one active workout." }
         require(exercises.all { it.name.isNotBlank() && it.name.length <= 100 && it.muscle in muscleGroups }) { "Backup contains an invalid exercise." }
+        fun validDate(value: Long?) = value == null || value in 1..MAX_TIMESTAMP
+        require(exercises.all { exercise ->
+            validDate(exercise.createdAt) && validDate(exercise.updatedAt) && exercise.muscleGroups.size <= 32 &&
+                exercise.muscleGroups.map { it.muscleGroup }.distinct().size == exercise.muscleGroups.size &&
+                exercise.muscleGroups.all {
+                    it.muscleGroup in muscleLabels &&
+                        ((it.priority == "primary" && it.volumeMultiplier == 1.0) || (it.priority == "secondary" && it.volumeMultiplier == 0.5))
+                }
+        }) { "Backup contains invalid muscle contributions or exercise dates." }
+        require(entries.all { validDate(it.createdAt) } && sets.all { validDate(it.createdAt) }) { "Backup contains invalid creation dates." }
+        fun checkSource(source: String?, id: String) {
+            if (source == null) return
+            require(source.length <= 32_768) { "Imported source document is too large." }
+            val original = Json.parseToJsonElement(source)
+            require(original is JsonObject && original["_id"]?.jsonPrimitive?.content == id) { "Imported source document has a mismatched ID." }
+        }
+        exercises.forEach { checkSource(it.convexSourceJson, it.id) }
+        workouts.forEach { checkSource(it.convexSourceJson, it.id) }
+        entries.forEach { checkSource(it.convexSourceJson, it.id) }
+        sets.forEach { checkSource(it.convexSourceJson, it.id) }
         require(workouts.all {
-            it.title.length <= 100 && it.startedAt in 1..MAX_TIMESTAMP &&
+            (it.notes == null || it.notes.length <= 10_000) && it.title.length <= 100 && it.startedAt in 1..MAX_TIMESTAMP &&
                 (it.completedAt == null || it.completedAt in it.startedAt..MAX_TIMESTAMP) &&
                 (it.restEndsAt == null || it.restEndsAt in 1..MAX_TIMESTAMP)
         }) { "Backup contains an invalid workout." }

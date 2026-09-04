@@ -32,7 +32,8 @@ class TrainingRepository(private val db: LazarusDatabase) {
         require(clean.length in 1..100) { "Use an exercise name between 1 and 100 characters." }
         require(muscle in muscleGroups) { "Choose a muscle group." }
         require(dao.exercises().none { it.name.equals(clean, ignoreCase = true) }) { "An exercise with that name already exists." }
-        dao.insertExercises(listOf(Exercise(newId(), clean, muscle)))
+        val now = System.currentTimeMillis()
+        dao.insertExercises(listOf(Exercise(newId(), clean, muscle, createdAt = now, updatedAt = now)))
     }
 
     private suspend fun activeWorkout(id: String): Workout {
@@ -52,11 +53,11 @@ class TrainingRepository(private val db: LazarusDatabase) {
         val current = snapshot()
         require(current.exercises.any { it.id == exerciseId }) { "Exercise not found." }
         if (current.entriesFor(workoutId).any { it.exerciseId == exerciseId }) return@withTransaction
-        val entry = WorkoutExercise(newId(), workoutId, exerciseId, (current.entriesFor(workoutId).maxOfOrNull { it.position } ?: -1) + 1)
+        val entry = WorkoutExercise(newId(), workoutId, exerciseId, (current.entriesFor(workoutId).maxOfOrNull { it.position } ?: -1) + 1, createdAt = System.currentTimeMillis())
         dao.insertEntries(listOf(entry))
         val previous = current.previousSets(exerciseId, workoutId)
-        val rows = if (previous.isEmpty()) listOf(WorkoutSet(newId(), entry.id, 0)) else previous.mapIndexed { index, set ->
-            set.copy(id = newId(), entryId = entry.id, position = index, completed = false, rir = "")
+        val rows = if (previous.isEmpty()) listOf(WorkoutSet(newId(), entry.id, 0, createdAt = System.currentTimeMillis())) else previous.mapIndexed { index, set ->
+            set.copy(id = newId(), entryId = entry.id, position = index, completed = false, rir = "", createdAt = System.currentTimeMillis(), convexSourceJson = null)
         }
         dao.insertSets(rows)
     }
@@ -65,7 +66,7 @@ class TrainingRepository(private val db: LazarusDatabase) {
         val entry = requireNotNull(dao.entry(entryId))
         activeWorkout(entry.workoutId)
         val last = dao.sets().filter { it.entryId == entryId }.maxByOrNull { it.position }
-        dao.insertSets(listOf(WorkoutSet(newId(), entryId, (last?.position ?: -1) + 1, last?.weight.orEmpty(), last?.reps.orEmpty())))
+        dao.insertSets(listOf(WorkoutSet(newId(), entryId, (last?.position ?: -1) + 1, last?.weight.orEmpty(), last?.reps.orEmpty(), createdAt = System.currentTimeMillis())))
     }
 
     suspend fun editSet(id: String, field: SetField, value: String) = db.withTransaction {

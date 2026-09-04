@@ -1,5 +1,6 @@
 package com.lazarus.training.data
 
+import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.ForeignKey
 import androidx.room.Index
@@ -10,11 +11,19 @@ import kotlinx.serialization.Serializable
 data class AppMetadata(@PrimaryKey val id: Int = 1)
 
 @Serializable
+data class MuscleContribution(val muscleGroup: String, val priority: String, val volumeMultiplier: Double)
+
+@Serializable
 @Entity(tableName = "exercises")
 data class Exercise(
     @PrimaryKey val id: String,
     val name: String,
     val muscle: String,
+    @ColumnInfo(defaultValue = "'[]'") val muscleGroups: List<MuscleContribution> = emptyList(),
+    val createdAt: Long? = null,
+    val updatedAt: Long? = null,
+    // Original document at import time, never consulted as live workout state.
+    val convexSourceJson: String? = null,
 )
 
 @Serializable
@@ -25,6 +34,8 @@ data class Workout(
     val startedAt: Long,
     val completedAt: Long? = null,
     val restEndsAt: Long? = null,
+    val notes: String? = null,
+    val convexSourceJson: String? = null,
 )
 
 @Serializable
@@ -41,6 +52,8 @@ data class WorkoutExercise(
     val workoutId: String,
     val exerciseId: String,
     val position: Int,
+    val createdAt: Long? = null,
+    val convexSourceJson: String? = null,
 )
 
 // Keep input drafts as text: an empty field or trailing decimal must survive a restart.
@@ -60,6 +73,8 @@ data class WorkoutSet(
     val rir: String = "",
     val warmup: Boolean = false,
     val completed: Boolean = false,
+    val createdAt: Long? = null,
+    val convexSourceJson: String? = null,
 )
 
 data class TrainingData(
@@ -69,8 +84,8 @@ data class TrainingData(
     val sets: List<WorkoutSet> = emptyList(),
 ) {
     val active: Workout? get() = workouts.firstOrNull { it.completedAt == null }
-    fun entriesFor(workoutId: String) = entries.filter { it.workoutId == workoutId }.sortedBy { it.position }
-    fun setsFor(entryId: String) = sets.filter { it.entryId == entryId }.sortedBy { it.position }
+    fun entriesFor(workoutId: String) = entries.filter { it.workoutId == workoutId }.sortedWith(compareBy({ it.position }, { it.createdAt ?: 0L }, { it.id }))
+    fun setsFor(entryId: String) = sets.filter { it.entryId == entryId }.sortedWith(compareBy({ it.position }, { it.createdAt ?: 0L }, { it.id }))
     fun workoutSets(workoutId: String): List<WorkoutSet> {
         val ids = entriesFor(workoutId).map { it.id }.toSet()
         return sets.filter { it.entryId in ids }
