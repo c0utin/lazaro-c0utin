@@ -1,8 +1,8 @@
 # Lazarus
 
-A native, local-first Android training log. Kotlin, Jetpack Compose, Material 3, and Room/SQLite. No web runtime, account, analytics, backend, or network permission.
+A native, local-first Android training log. Kotlin, Jetpack Compose, Material 3, and Room/SQLite. No web runtime or analytics. Local training needs no account or backend; optional cloud backups use WorkOS, a Cloudflare Worker, and Turso.
 
-## MVP
+## Features
 
 - Start and resume a workout. One active workout at a time.
 - A bundled library of 26 exercises, offline search, and custom exercises.
@@ -13,9 +13,10 @@ A native, local-first Android training log. Kotlin, Jetpack Compose, Material 3,
 - Delete a set with Undo. Discarding a workout requires confirmation.
 - Manual, versioned JSON backup and restore through Android's Storage Access Framework. Reads backup versions 1 and 2; new exports use version 2.
 - Local Convex snapshot converter, preserved muscle contributions, weighted muscle volume, and imported workout notes. See [migration instructions](docs/convex-migration.md).
+- Optional WorkOS sign-in and private cloud snapshots, with account association, background retries, per-device history, and verified restore. See [cloud setup](docs/cloud-backup.md).
 - System light/dark mode, Material You dynamic colors on Android 12+, native keyboard/focus, and completion haptics.
 
-Backups can go to Google Drive **if its document provider is installed**. The app writes a document; the provider handles uploading it. There is no automatic backup or synchronization. Backup files are not encrypted. Keep a copy outside the phone before uninstalling or clearing app storage.
+Manual file backups can go to Google Drive if its document provider is installed. Configured cloud backup uploads after completed workouts and periodically, but only after explicit account association. Neither option merges devices. File backups are unencrypted, and cloud snapshots are not end-to-end encrypted. Keep a copy outside the phone before uninstalling or clearing app storage.
 
 ## Run on macOS
 
@@ -46,12 +47,12 @@ The debug application ID is `com.lazarus.training.debug`; release uses `com.laza
 
 ```sh
 python3 -m unittest discover -s scripts/tests -v
-./gradlew testDebugUnitTest lintDebug
-./gradlew connectedDebugAndroidTest
+(cd cloud && bun install --frozen-lockfile && bun run check && bun run test && bun run bundle && bun audit)
+./scripts/test-android.sh
 ./gradlew assembleRelease
 ```
 
-**The UI instrumentation test replaces the debug app's training data with its fixture.** Run it on a test emulator, not a debug installation containing workouts you want to keep. Repository tests use separate temporary database files. No test touches the release app's database.
+The Android test script installs a separate `com.lazarus.training.uitest.debug` app with synthetic cloud configuration. It never resets your normal development or release database. Cloud network calls are intercepted in integration tests. Run the normal build script afterward to produce an APK using your real public configuration.
 
 Coverage includes numeric validation, Epley calculations, volume, backup round-tripping, malformed/oversized/unsupported backups, invalid references, durable drafts and timers after database reopening, starter data initialization, restore replacement, transaction rollback on an injected insertion failure, and a Compose workout flow with activity recreation.
 
@@ -61,6 +62,7 @@ Release builds are minified and unsigned. Configure your own signing key before 
 
 ```text
 app/src/main/java/com/lazarus/training/
+  cloud/                WorkOS, encrypted credentials, cloud API, WorkManager
   data/                 Room entities, DAO, repository, backup codec, training rules
   ui/                   Compose screens, theme, ViewModel
   LazarusApplication.kt Small manual dependency setup
@@ -68,10 +70,12 @@ app/src/main/java/com/lazarus/training/
 app/schemas/            Versioned Room schema; commit changes with migrations
 app/src/test/           JVM tests
 app/src/androidTest/    Database and Compose emulator tests
+cloud/                 Authenticated Worker, Turso schema, and server tests
 scripts/run-android.sh  Build, install, and launch
+scripts/test-android.sh Isolated emulator tests
 ```
 
-UI reads consistent snapshots from Room. A single ViewModel command queue orders field edits, completion, export, and restore. Repository transactions enforce the workout invariants. There is no optimistic server state and no sync queue.
+UI reads consistent snapshots from Room. A single ViewModel command queue orders field edits, completion, export, and restore. Repository transactions enforce the workout invariants. There is no optimistic server state or row synchronization. Cloud snapshots have their own durable retry file and background work, separate from local edits.
 
 Backups contain a required format identifier and version, creation time, exercises, workouts, workout exercises, and sets. Version 2 adds muscle contributions, creation/update dates, workout notes, and optional original Convex documents. `convexSourceJson` is archival provenance from migration time; live fields remain authoritative after edits. Room schema 2 has an explicit, tested migration from schema 1. Reads are capped at 20 MB. Restore validates IDs, relationships, dates, counts, and completed set values before replacing all training records in one database transaction. It does not merge records. Internal first-run metadata is not part of the export.
 
@@ -79,7 +83,8 @@ Backups contain a required format identifier and version, creation time, exercis
 
 - Android 8.0+; kg and reps only. No routines, pounds, charts, exercise photos, or historical workout editing yet.
 - Rest timers show the correct remaining time when reopened but do not deliver background notifications or alarms. Changing the device clock can affect them.
-- No automatic cloud backup. Android's automatic app backup and device transfer are explicitly disabled; use Export backup.
+- Optional cloud backup requires a deployed/configured Worker, Turso credentials on the Worker, and registered WorkOS callbacks. It is not live merely because the app builds. Android's automatic OS backup and device transfer remain disabled.
+- Cloud snapshots are limited to 5 MB, ten per device, and five devices per account. Manual file backups support 20 MB.
 - Convert Convex ZIP snapshots with `scripts/migrate_convex.py` before importing. The converter refuses snapshots with exercise pictures or unsupported nonempty tables rather than silently dropping them.
 - The old Svelte/Convex/Expo code remains in JJ history. This rewrite does not delete or migrate any deployed service or production data.
 

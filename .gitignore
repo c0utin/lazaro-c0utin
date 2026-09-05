@@ -15,3 +15,8 @@ __pycache__/
 *.db-shm
 snapshot_*.zip
 lazarus-convex*.json
+cloud.properties
+cloud/node_modules/
+cloud/.wrangler/
+cloud/.dev.vars
+cloud/wrangler.deploy.json

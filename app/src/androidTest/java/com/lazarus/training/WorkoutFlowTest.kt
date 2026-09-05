@@ -22,7 +22,7 @@ class WorkoutFlowTest {
     @get:Rule val compose = createAndroidComposeRule<MainActivity>()
 
     @Before fun resetDebugFixture() = runBlocking {
-        check(compose.activity.packageName.endsWith(".debug"))
+        check(compose.activity.packageName.endsWith(".uitest.debug")) { "Run scripts/test-android.sh to isolate UI test data." }
         (compose.activity.application as LazarusApplication).repository.restore(
             Backup(exercises = starterExercises, workouts = emptyList(), entries = emptyList(), sets = emptyList())
         )

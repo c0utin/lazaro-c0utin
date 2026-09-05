@@ -1,5 +1,7 @@
 # MVP verification
 
+This records the original local-only MVP checks. For the current optional cloud backup implementation and its separate test setup, see [cloud backup](cloud-backup.md).
+
 Test environment: Apple Silicon macOS, JDK 17, Android 16 / API 36 ARM64 emulator `LazarusApi36`, Pixel 8 profile.
 
 ## Automated

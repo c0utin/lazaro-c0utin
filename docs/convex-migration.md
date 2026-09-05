@@ -62,9 +62,9 @@ This checks every record and field, every original source document, relationship
 
 ```sh
 python3 -m unittest discover -s scripts/tests -v
-./gradlew testDebugUnitTest connectedDebugAndroidTest
+./scripts/test-android.sh
 ```
 
-Tests use synthetic records, not private snapshots. They cover conversion, validation, explicit owner selection, legacy completion semantics, metadata preservation, private output permissions, no overwrite, backup version compatibility, Room 1→2 migration, and imported records surviving database export. The UI test resets the debug fixture, so finish testing before importing real data or back it up first.
+Tests use synthetic records, not private snapshots. They cover conversion, validation, explicit owner selection, legacy completion semantics, metadata preservation, private output permissions, no overwrite, backup version compatibility, Room 1→2 migration, and imported records surviving database export. The Android test script uses the separate .uitest.debug application, leaving the normal development app's imported data untouched.
 
-The native app remains Room/SQLite only. There is no Turso database, account, or sync service.
+Room/SQLite remains the native database. Optional cloud snapshots use WorkOS, a Worker, and Turso; the converter itself never connects to those services. There is no multi-device synchronization.

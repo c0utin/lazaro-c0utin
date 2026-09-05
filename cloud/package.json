@@ -1,0 +1,25 @@
+{
+  "name": "lazarus-cloud-backup",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev --config wrangler.deploy.json",
+    "deploy": "wrangler deploy --config wrangler.deploy.json",
+    "bundle": "wrangler deploy --dry-run --outdir .wrangler/dry-run",
+    "check": "tsc --noEmit",
+    "test": "vitest run",
+    "migrate": "tsx scripts/migrate.ts"
+  },
+  "dependencies": {
+    "@libsql/client": "0.18.0",
+    "jose": "6.2.11"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "5.20260905.1",
+    "@types/node": "26.4.1",
+    "tsx": "4.23.13",
+    "typescript": "7.0.2",
+    "vitest": "5.0.0",
+    "wrangler": "4.129.0"
+  }
+}

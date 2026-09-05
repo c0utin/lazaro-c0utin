@@ -9,13 +9,16 @@ This repository is a native Android app. Use Kotlin, Jetpack Compose, Material 3
 - Keep related writes transactional. Preserve the single-active-workout invariant.
 - Never use destructive Room migrations. Commit exported schemas and test explicit migrations when changing a released schema.
 - Restore must validate a backup before deleting anything and replace data in one transaction. Do not merge backups silently.
-- No network, account, analytics, or automatic cloud backup for this MVP. Manual export uses the Android document picker. Backup files contain private, unencrypted training data.
-- Never clear an installed app's storage without checking that it is a disposable test installation. UI instrumentation tests intentionally reset only the debug fixture.
+- Workouts never depend on network or authentication. Optional cloud backup uses WorkOS public-client PKCE, a Cloudflare Worker, and Turso. No analytics.
+- WorkOS API keys and Turso tokens never belong in an APK, training export, or log. Encrypt refresh tokens and pending PKCE state with Android Keystore. Serialize refresh rotation.
+- Require explicit library/account association before upload. Account switching, sign-out, and restore must invalidate queued uploads. Imported owner IDs do not authorize cloud access.
+- File exports and cloud snapshots contain private training data; cloud snapshots are not end-to-end encrypted. Never upload a user's library during a test without explicit consent.
+- Never clear an installed app's storage without checking that it is a disposable test installation. Run scripts/test-android.sh; UI tests require the separate .uitest.debug package and synthetic cloud configuration.
 
 ## Development
 
 Use JDK 17 and `./gradlew`, not the system Gradle installation. Keep local SDK paths, credentials, APKs, generated build output, and signing keys out of version control. The debug package has a `.debug` suffix to isolate it from release data.
 
-Run `./gradlew testDebugUnitTest lintDebug` and `./gradlew connectedDebugAndroidTest` after relevant changes. Test persistence after force-stop and backup/restore through the real Android file picker when changing those paths.
+Run `./scripts/test-android.sh` and, inside `cloud/`, `bun run check`, `bun run test`, `bun run bundle`, and `bun audit` after relevant changes. Test persistence after force-stop and backup/restore through the real Android file picker when changing those paths.
 
 Prefer standard Material components, 48 dp touch targets, native keyboard behavior, accessible labels, and system dark mode. Keep set entry fast. Avoid decorative motion during repeated workout actions.

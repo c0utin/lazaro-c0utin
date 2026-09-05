@@ -1,0 +1,4 @@
+# Public client configuration only. Copy to cloud.properties, which is ignored.
+# Use the same WorkOS environment in the app and Worker.
+workosClientId=client_your_existing_mobile_client
+cloudApiUrl=https://lazarus-cloud-backup.your-subdomain.workers.dev

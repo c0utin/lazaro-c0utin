@@ -1,3 +1,5 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
@@ -6,6 +8,14 @@ plugins {
     id("com.google.devtools.ksp")
 }
 
+val cloudProperties = Properties().apply {
+    val file = rootProject.file("cloud.properties")
+    if (file.exists()) file.inputStream().use { load(it) }
+}
+fun publicConfig(name: String, environment: String): String =
+    providers.environmentVariable(environment).orNull ?: cloudProperties.getProperty(name, "")
+fun quoted(value: String): String = "\"" + value.replace("\\", "\\\\").replace("\"", "\\\"") + "\""
+
 android {
     namespace = "com.lazarus.training"
     compileSdk = 36
@@ -13,18 +23,20 @@ android {
         applicationId = "com.lazarus.training"
         minSdk = 26
         targetSdk = 36
-        versionCode = 2
-        versionName = "0.2.0"
+        versionCode = 3
+        versionName = "0.3.0"
+        buildConfigField("String", "WORKOS_CLIENT_ID", quoted(publicConfig("workosClientId", "LAZARUS_WORKOS_CLIENT_ID")))
+        buildConfigField("String", "CLOUD_API_URL", quoted(publicConfig("cloudApiUrl", "LAZARUS_CLOUD_API_URL")))
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
-    buildFeatures { compose = true }
+    buildFeatures { compose = true; buildConfig = true }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
     buildTypes {
         debug {
-            applicationIdSuffix = ".debug"
+            applicationIdSuffix = providers.gradleProperty("testAppSuffix").getOrElse(".debug")
             versionNameSuffix = "-dev"
         }
         release {
@@ -47,6 +59,9 @@ dependencies {
     implementation(composeBom)
     androidTestImplementation(composeBom)
     implementation("androidx.activity:activity-compose:1.12.2")
+    implementation("androidx.browser:browser:1.9.0")
+    implementation("androidx.work:work-runtime-ktx:2.11.0")
+    implementation("com.squareup.okhttp3:okhttp:4.12.0")
     implementation("androidx.compose.material3:material3")
     implementation("androidx.compose.material:material-icons-extended")
     implementation("androidx.compose.ui:ui-tooling-preview")

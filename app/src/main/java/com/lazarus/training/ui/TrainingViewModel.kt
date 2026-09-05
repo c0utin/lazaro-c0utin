@@ -11,6 +11,7 @@ import com.lazarus.training.data.BackupCodec
 import com.lazarus.training.data.SetField
 import com.lazarus.training.data.TrainingData
 import com.lazarus.training.data.WorkoutSet
+import com.lazarus.training.cloud.CloudRestore
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.Channel
@@ -22,13 +23,14 @@ import kotlinx.coroutines.withContext
 
 class TrainingViewModel(application: Application, private val savedState: SavedStateHandle) : AndroidViewModel(application) {
     private val repository = (application as LazarusApplication).repository
+    private val cloud = (application as LazarusApplication).cloud
     private val _data = MutableStateFlow<TrainingData?>(null)
     val data = _data.asStateFlow()
     private val _pending = MutableStateFlow(0)
     val pending = _pending.asStateFlow()
     private val _failure = MutableStateFlow<String?>(null)
     val failure = _failure.asStateFlow()
-    private val _restore = MutableStateFlow<Backup?>(null)
+    private val _restore = MutableStateFlow<RestorePreview?>(null)
     val restore = _restore.asStateFlow()
     val selectedWorkout = savedState.getStateFlow<String?>("workoutId", null)
     private val feedbackChannel = Channel<Feedback>(Channel.UNLIMITED)
@@ -78,6 +80,7 @@ class TrainingViewModel(application: Application, private val savedState: SavedS
     fun finishWorkout(id: String) = submit {
         repository.finishWorkout(id)
         closeWorkout()
+        cloud.scheduleBackup()
         feedbackChannel.send(Feedback("Workout saved"))
     }
     fun discardWorkout(id: String) = submit { repository.discardWorkout(id); closeWorkout() }
@@ -94,18 +97,20 @@ class TrainingViewModel(application: Application, private val savedState: SavedS
     }
 
     fun inspectBackup(uri: Uri) = submit {
-        _restore.value = withContext(Dispatchers.IO) {
+        val backup = withContext(Dispatchers.IO) {
             requireNotNull(getApplication<Application>().contentResolver.openInputStream(uri)) { "Could not open this file." }
                 .use(BackupCodec::read)
         }
+        _restore.value = RestorePreview(backup)
     }
 
+    fun previewCloudRestore(value: CloudRestore) { _restore.value = RestorePreview(value.backup, value.owner) }
     fun cancelRestore() { _restore.value = null }
     fun confirmRestore() {
-        val backup = _restore.value ?: return
+        val preview = _restore.value ?: return
         _restore.value = null
         submit {
-            repository.restore(backup)
+            cloud.restore(preview.cloudOwner) { repository.restore(preview.backup) }
             closeWorkout()
             feedbackChannel.send(Feedback("Backup restored"))
         }
@@ -113,3 +118,4 @@ class TrainingViewModel(application: Application, private val savedState: SavedS
 }
 
 data class Feedback(val message: String, val deletedSet: WorkoutSet? = null)
+data class RestorePreview(val backup: Backup, val cloudOwner: String? = null)

@@ -1,0 +1,14 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "lazarus-cloud-backup",
+  "main": "src/index.ts",
+  "compatibility_date": "2025-09-27",
+  "workers_dev": true,
+  "observability": { "enabled": false },
+  "vars": {
+    "WORKOS_CLIENT_ID": "configure-your-existing-mobile-client-id",
+    "WORKOS_ISSUER": "https://api.workos.com/",
+    "WORKOS_ALLOWED_USER_IDS": "configure-your-workos-user-id",
+    "TURSO_DATABASE_URL": "libsql://configure-your-database.turso.io"
+  }
+}

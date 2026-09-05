@@ -71,7 +71,7 @@ import java.time.LocalDate
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun LazarusApp(vm: TrainingViewModel) {
+fun LazarusApp(vm: TrainingViewModel, openBackupRequest: Int = 0) {
     val data by vm.data.collectAsStateWithLifecycle()
     val pending by vm.pending.collectAsStateWithLifecycle()
     val failure by vm.failure.collectAsStateWithLifecycle()
@@ -95,6 +95,7 @@ fun LazarusApp(vm: TrainingViewModel) {
         }
     }
     LaunchedEffect(selectedId) { picker = false; finish = false; discard = false }
+    LaunchedEffect(openBackupRequest) { if (openBackupRequest > 0) { tab = 3; vm.closeWorkout() } }
     BackHandler(enabled = selectedId != null && !picker) { vm.closeWorkout() }
     val titles = listOf("Lazarus", "History", "Exercises", "Backup")
     val icons = listOf(Icons.Rounded.FitnessCenter, Icons.Rounded.History, Icons.Rounded.Inventory2, Icons.Rounded.Backup)
@@ -147,7 +148,7 @@ fun LazarusApp(vm: TrainingViewModel) {
                 0 -> HomeScreen(current, vm, pending == 0)
                 1 -> HistoryScreen(current, vm)
                 2 -> LibraryScreen(current.exercises, vm::createExercise)
-                3 -> BackupScreen(current, pending > 0,
+                3 -> BackupScreen(current, pending > 0, vm,
                     onExport = { exporter.launch("lazarus-${LocalDate.now()}.json") },
                     onImport = { importer.launch(arrayOf("application/json", "text/plain", "application/octet-stream")) })
             }
@@ -172,9 +173,10 @@ fun LazarusApp(vm: TrainingViewModel) {
         text = { Text("This deletes this workout and its sets from this device. This cannot be undone.") },
         confirmButton = { TextButton(onClick = { discard = false; vm.discardWorkout(workout.id) }) { Text("Discard") } },
         dismissButton = { TextButton(onClick = { discard = false }) { Text("Keep workout") } })
-    restore?.let { backup ->
+    restore?.let { preview ->
+        val backup = preview.backup
         AlertDialog(onDismissRequest = vm::cancelRestore, title = { Text("Replace local data?") },
-            text = { Text("Backup from ${dateLabel(backup.createdAt)}\n\n${quantity(backup.workouts.size, "workout")} · ${quantity(backup.exercises.size, "exercise")} · ${quantity(backup.sets.size, "set")}\n\nThis replaces ALL training data on this device, including any active workout. Export your current data first if you want to keep it.") },
+            text = { Text("Backup from ${dateLabel(backup.createdAt)}\n\n${quantity(backup.workouts.size, "workout")} · ${quantity(backup.exercises.size, "exercise")} · ${quantity(backup.sets.size, "set")}\n\nThis replaces ALL training data on this device, including any active workout. Export your current data first if you want to keep it. Cloud uploads will pause until you enable them again.") },
             confirmButton = { TextButton(onClick = vm::confirmRestore, enabled = pending == 0) { Text("Replace and restore") } },
             dismissButton = { TextButton(onClick = vm::cancelRestore) { Text("Cancel") } })
     }
@@ -229,9 +231,10 @@ private fun HistoryScreen(data: TrainingData, vm: TrainingViewModel) {
 }
 
 @Composable
-private fun BackupScreen(data: TrainingData, busy: Boolean, onExport: () -> Unit, onImport: () -> Unit) {
+private fun BackupScreen(data: TrainingData, busy: Boolean, training: TrainingViewModel, onExport: () -> Unit, onImport: () -> Unit) {
     LazyColumn(contentPadding = PaddingValues(20.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
         item { SectionHeading("Your data. Your copy.", "${quantity(data.workouts.size, "workout")} · ${quantity(data.exercises.size, "exercise")} · ${quantity(data.sets.size, "set")}") }
+        item { CloudBackupPanel(training, data.workouts.size) }
         item {
             InfoCard("Keep a backup", "Save a complete, versioned JSON file. Choose Downloads, an external drive, or Google Drive if it appears in your Android file picker.") {
                 Button(onClick = onExport, enabled = !busy, modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)) { Text("Export backup") }
@@ -243,10 +246,10 @@ private fun BackupScreen(data: TrainingData, busy: Boolean, onExport: () -> Unit
             }
         }
         item {
-            Text("Backups are manual and not encrypted. Store them somewhere private. Uninstalling the app or clearing its storage deletes your local data. Export a backup first.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text("File backups are manual and not encrypted. Store them somewhere private. Uninstalling the app or clearing its storage deletes your local data. Export a backup first.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         item {
-            Text("No account. No analytics. No server.\nRest timers resume when you reopen the app; this MVP does not send background timer alerts.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text("No analytics. Sign-in is only required for optional cloud backup.\nRest timers resume when you reopen the app; this MVP does not send background timer alerts.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         if (busy) item { Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) { CircularProgressIndicator(Modifier.size(20.dp)); Text("Working…") } }
     }
