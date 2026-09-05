@@ -41,6 +41,7 @@ fun LibraryScreen(
     exercises: List<Exercise>,
     onCreate: (String, String) -> Unit,
     selected: Set<String> = emptySet(),
+    onDetails: ((Exercise) -> Unit)? = null,
     onPick: ((Exercise) -> Unit)? = null,
 ) {
     var query by rememberSaveable { mutableStateOf("") }
@@ -66,7 +67,11 @@ fun LibraryScreen(
                 trailingContent = {
                     if (onPick != null) Icon(if (added) Icons.Rounded.Check else Icons.Rounded.Add, if (added) "Already added" else null)
                 },
-                modifier = Modifier.heightIn(min = 72.dp).then(if (onPick != null && !added) Modifier.clickable { onPick(exercise) } else Modifier),
+                modifier = Modifier.heightIn(min = 72.dp).then(when {
+                    onPick != null && !added -> Modifier.clickable { onPick(exercise) }
+                    onPick == null && onDetails != null -> Modifier.clickable { onDetails(exercise) }
+                    else -> Modifier
+                }),
             )
         }
     }

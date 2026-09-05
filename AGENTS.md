@@ -9,7 +9,7 @@ This repository is a native Android app. Use Kotlin, Jetpack Compose, Material 3
 - Keep related writes transactional. Preserve the single-active-workout invariant.
 - Never use destructive Room migrations. Commit exported schemas and test explicit migrations when changing a released schema.
 - Restore must validate a backup before deleting anything and replace data in one transaction. Do not merge backups silently.
-- Workouts never depend on network or authentication. Optional cloud backup uses WorkOS public-client PKCE, a Cloudflare Worker, and Turso. No analytics.
+- Workouts never depend on network or authentication. Optional cloud backup uses WorkOS public-client PKCE, a Cloudflare Worker, and Turso. No usage telemetry. Training analytics are calculated locally from Room.
 - WorkOS API keys and Turso tokens never belong in an APK, training export, or log. Encrypt refresh tokens and pending PKCE state with Android Keystore. Serialize refresh rotation.
 - Require explicit library/account association before upload. Account switching, sign-out, and restore must invalidate queued uploads. Imported owner IDs do not authorize cloud access.
 - File exports and cloud snapshots contain private training data; cloud snapshots are not end-to-end encrypted. Never upload a user's library during a test without explicit consent.

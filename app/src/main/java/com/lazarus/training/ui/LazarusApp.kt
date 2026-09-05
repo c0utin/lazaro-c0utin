@@ -1,5 +1,17 @@
 package com.lazarus.training.ui
 
+import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.Insights
+import androidx.compose.material.icons.rounded.EmojiEvents
+import androidx.compose.material3.Surface
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import kotlinx.coroutines.delay
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -33,6 +45,7 @@ import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -78,13 +91,26 @@ fun LazarusApp(vm: TrainingViewModel, openBackupRequest: Int = 0) {
     val restore by vm.restore.collectAsStateWithLifecycle()
     val selectedId by vm.selectedWorkout.collectAsStateWithLifecycle()
     var tab by rememberSaveable { mutableIntStateOf(0) }
+    var detailId by rememberSaveable { mutableStateOf<String?>(null) }
+    var returnDetailId by rememberSaveable { mutableStateOf<String?>(null) }
+    var deleteSession by rememberSaveable { mutableStateOf(false) }
+    val record by vm.record.collectAsStateWithLifecycle()
+    val haptics = LocalHapticFeedback.current
+    LaunchedEffect(record) {
+        if (record != null) { haptics.performHapticFeedback(HapticFeedbackType.LongPress); delay(8000); vm.dismissRecord() }
+    }
+    fun goBack() {
+        if (detailId != null) detailId = null
+        else if (returnDetailId != null) { detailId = returnDetailId; returnDetailId = null; vm.closeWorkout() }
+        else vm.closeWorkout()
+    }
     var picker by rememberSaveable { mutableStateOf(false) }
     var finish by rememberSaveable { mutableStateOf(false) }
     var discard by rememberSaveable { mutableStateOf(false) }
     var menu by remember { mutableStateOf(false) }
     val snackbar = remember { SnackbarHostState() }
     val workout = data?.workouts?.find { it.id == selectedId }
-    val activeScreen = workout != null && workout.completedAt == null
+    val activeScreen = workout != null && workout.completedAt == null && detailId == null
     val exporter = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri -> uri?.let(vm::exportBackup) }
     val importer = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> uri?.let(vm::inspectBackup) }
 
@@ -94,22 +120,27 @@ fun LazarusApp(vm: TrainingViewModel, openBackupRequest: Int = 0) {
             if (result == SnackbarResult.ActionPerformed) feedback.deletedSet?.let(vm::undoRemove)
         }
     }
-    LaunchedEffect(selectedId) { picker = false; finish = false; discard = false }
-    LaunchedEffect(openBackupRequest) { if (openBackupRequest > 0) { tab = 3; vm.closeWorkout() } }
-    BackHandler(enabled = selectedId != null && !picker) { vm.closeWorkout() }
+    LaunchedEffect(selectedId) {
+        picker = false; finish = false; discard = false; deleteSession = false
+        if (selectedId == null && returnDetailId != null) { detailId = returnDetailId; returnDetailId = null }
+    }
+    LaunchedEffect(openBackupRequest) { if (openBackupRequest > 0) { tab = 3; detailId = null; returnDetailId = null; vm.closeWorkout() } }
+    BackHandler(enabled = (selectedId != null || detailId != null) && !picker) { goBack() }
     val titles = listOf("Lazarus", "History", "Exercises", "Backup")
-    val icons = listOf(Icons.Rounded.FitnessCenter, Icons.Rounded.History, Icons.Rounded.Inventory2, Icons.Rounded.Backup)
+    val icons = listOf(Icons.Rounded.Insights, Icons.Rounded.History, Icons.Rounded.FitnessCenter, Icons.Rounded.Backup)
     Scaffold(
         modifier = Modifier.imePadding(),
         topBar = {
-            TopAppBar(title = {
+            Column {
+            TopAppBar(expandedHeight = maxOf(64f, LocalDensity.current.fontScale * 48f).dp, title = {
                 Column {
-                    Text(if (workout != null) if (activeScreen) "Your workout" else "Workout" else titles[tab])
+                    Text(if (detailId != null) "Exercise insights" else if (workout != null) if (activeScreen) "Your workout" else "Workout" else titles[tab], maxLines = 1, overflow = TextOverflow.Ellipsis)
                     if (activeScreen) Text(if (pending > 0) "Saving on this device…" else "Saved on this device", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }, navigationIcon = {
-                if (selectedId != null) IconButton(onClick = vm::closeWorkout) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Back") }
+                if (selectedId != null || detailId != null) IconButton(onClick = ::goBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Back") }
             }, actions = {
+                if (workout?.completedAt != null && detailId == null) IconButton(onClick = { deleteSession = true }) { Icon(Icons.Rounded.DeleteOutline, "Delete session") }
                 if (activeScreen) {
                     TextButton(onClick = { finish = true }, enabled = pending == 0) { Text("Finish") }
                     Box {
@@ -120,15 +151,25 @@ fun LazarusApp(vm: TrainingViewModel, openBackupRequest: Int = 0) {
                     }
                 }
             })
+            record?.let { message ->
+                Surface(color = MaterialTheme.colorScheme.primaryContainer, modifier = Modifier.fillMaxWidth().semantics { liveRegion = LiveRegionMode.Polite }) {
+                    Row(Modifier.padding(horizontal = 20.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Icon(Icons.Rounded.EmojiEvents, null)
+                        Column(Modifier.weight(1f)) { Text("NEW PERSONAL RECORD", style = MaterialTheme.typography.labelSmall); Text(message, style = MaterialTheme.typography.bodyMedium) }
+                        TextButton(onClick = vm::dismissRecord) { Text("Nice") }
+                    }
+                }
+            }
+            }
         },
         bottomBar = {
             if (activeScreen) {
                 Box(Modifier.windowInsetsPadding(WindowInsets.navigationBars)) { RestBar(workout, vm) }
-            } else if (selectedId == null) {
+            } else if (selectedId == null && detailId == null) {
                 NavigationBar {
                     titles.forEachIndexed { index, title ->
                         NavigationBarItem(selected = tab == index, onClick = { tab = index },
-                            icon = { Icon(icons[index], null) }, label = { Text(if (index == 0) "Train" else title) })
+                            icon = { Icon(icons[index], null) }, label = { Text(if (index == 0) "Overview" else title) })
                     }
                 }
             }
@@ -141,13 +182,17 @@ fun LazarusApp(vm: TrainingViewModel, openBackupRequest: Int = 0) {
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     if (failure == null) CircularProgressIndicator() else Text("Your data could not be opened. Close and reopen the app to retry.", Modifier.padding(24.dp))
                 }
+            } else if (detailId != null) {
+                val exercise = current.exercises.find { it.id == detailId }
+                if (exercise != null) ExerciseDetailScreen(exercise, current) { id -> returnDetailId = detailId; detailId = null; vm.openWorkout(id) }
+                else TextButton(onClick = { detailId = null }) { Text("Exercise no longer available. Go back") }
             } else if (selectedId != null) {
-                if (workout != null) WorkoutScreen(workout, current, vm) { picker = true }
+                if (workout != null) WorkoutScreen(workout, current, vm, onExercise = { detailId = it }) { picker = true }
                 else Column(Modifier.padding(24.dp)) { Text("This workout is no longer available."); TextButton(onClick = vm::closeWorkout) { Text("Go back") } }
             } else when (tab) {
-                0 -> HomeScreen(current, vm, pending == 0)
+                0 -> AnalyticsHome(current, vm, pending == 0) { detailId = it }
                 1 -> HistoryScreen(current, vm)
-                2 -> LibraryScreen(current.exercises, vm::createExercise)
+                2 -> LibraryScreen(current.exercises, vm::createExercise, onDetails = { detailId = it.id })
                 3 -> BackupScreen(current, pending > 0, vm,
                     onExport = { exporter.launch("lazarus-${LocalDate.now()}.json") },
                     onImport = { importer.launch(arrayOf("application/json", "text/plain", "application/octet-stream")) })
@@ -169,6 +214,10 @@ fun LazarusApp(vm: TrainingViewModel, openBackupRequest: Int = 0) {
             confirmButton = { TextButton(onClick = { finish = false; vm.finishWorkout(workout.id) }, enabled = completed > 0 && pending == 0) { Text("Save workout") } },
             dismissButton = { TextButton(onClick = { finish = false }) { Text("Keep training") } })
     }
+    if (deleteSession && workout?.completedAt != null) AlertDialog(onDismissRequest = { deleteSession = false }, title = { Text("Delete this session?") },
+        text = { Text("${dateLabel(workout.startedAt)}\n\nThis permanently deletes the session and all its sets from this device. Records and analytics will be recalculated. Existing cloud snapshots and exported files still contain it; restoring one can bring it back.") },
+        confirmButton = { TextButton(onClick = { deleteSession = false; vm.deleteWorkout(workout.id) }, enabled = pending == 0, colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)) { Text("Delete session") } },
+        dismissButton = { TextButton(onClick = { deleteSession = false }) { Text("Keep session") } })
     if (discard && workout != null) AlertDialog(onDismissRequest = { discard = false }, title = { Text("Discard this workout?") },
         text = { Text("This deletes this workout and its sets from this device. This cannot be undone.") },
         confirmButton = { TextButton(onClick = { discard = false; vm.discardWorkout(workout.id) }) { Text("Discard") } },
@@ -183,40 +232,6 @@ fun LazarusApp(vm: TrainingViewModel, openBackupRequest: Int = 0) {
     failure?.let { message ->
         AlertDialog(onDismissRequest = vm::clearFailure, title = { Text("Couldn't complete that") }, text = { Text(message) },
             confirmButton = { TextButton(onClick = vm::clearFailure) { Text("OK") } })
-    }
-}
-
-@Composable
-private fun HomeScreen(data: TrainingData, vm: TrainingViewModel, ready: Boolean) {
-    val completed = data.workouts.filter { it.completedAt != null }
-    val active = data.active
-    LazyColumn(contentPadding = PaddingValues(20.dp), verticalArrangement = Arrangement.spacedBy(24.dp)) {
-        item {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(dateLabel(System.currentTimeMillis()), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
-                Text(if (active == null) "Make time\nto get stronger." else "Pick up where\nyou left off.", style = MaterialTheme.typography.displaySmall)
-            }
-        }
-        item {
-            Card(shape = RoundedCornerShape(28.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)) {
-                Column(Modifier.fillMaxWidth().padding(24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                    Icon(Icons.Rounded.FitnessCenter, null, Modifier.size(32.dp))
-                    Text(if (active == null) "Ready when you are" else "Workout in progress", style = MaterialTheme.typography.headlineSmall)
-                    Text(if (active == null) "Your exercises, previous sets, and history. Right here, even without a connection."
-                        else "${quantity(data.workoutSets(active.id).count { it.completed }, "set")} completed. Your progress is saved on this device.", style = MaterialTheme.typography.bodyLarge)
-                    Button(onClick = { if (active == null) vm.startWorkout() else vm.openWorkout(active.id) }, enabled = ready,
-                        modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)) {
-                        Icon(Icons.Rounded.PlayArrow, null)
-                        Text(if (active == null) "Start workout" else "Resume workout", Modifier.padding(start = 8.dp))
-                    }
-                }
-            }
-        }
-        item { SectionHeading("Recent training", if (completed.isEmpty()) "Your first workout starts the story." else "${quantity(completed.size, "workout")} saved on this device") }
-        if (completed.isEmpty()) item {
-            InfoCard("A simple training log", "Log your weight and reps. Tap the check to complete a set and start a 90-second rest. Tap a set number for warm-up and delete options.")
-        }
-        items(completed.take(3), key = { it.id }) { WorkoutCard(it, data) { vm.openWorkout(it.id) } }
     }
 }
 
@@ -249,7 +264,7 @@ private fun BackupScreen(data: TrainingData, busy: Boolean, training: TrainingVi
             Text("File backups are manual and not encrypted. Store them somewhere private. Uninstalling the app or clearing its storage deletes your local data. Export a backup first.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         item {
-            Text("No analytics. Sign-in is only required for optional cloud backup.\nRest timers resume when you reopen the app; this MVP does not send background timer alerts.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text("Training analytics stay on this device. No tracking or usage telemetry. Sign-in is only required for optional cloud backup.\nRest timers resume when you reopen the app; this MVP does not send background timer alerts.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         if (busy) item { Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) { CircularProgressIndicator(Modifier.size(20.dp)); Text("Working…") } }
     }

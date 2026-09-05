@@ -53,6 +53,12 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.clickable
+import com.lazarus.training.data.bestResult
+import com.lazarus.training.data.exerciseResults
+import com.lazarus.training.data.previousSetFor
+import com.lazarus.training.data.e1rm
+import com.lazarus.training.data.SetResult
 import com.lazarus.training.data.Exercise
 import com.lazarus.training.data.SetField
 import com.lazarus.training.data.TrainingData
@@ -69,7 +75,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 
 @Composable
-fun WorkoutScreen(workout: Workout, data: TrainingData, vm: TrainingViewModel, onAdd: () -> Unit) {
+fun WorkoutScreen(workout: Workout, data: TrainingData, vm: TrainingViewModel, onExercise: (String) -> Unit = {}, onAdd: () -> Unit) {
     val editable = workout.completedAt == null
     val sets = data.workoutSets(workout.id)
     val volume = muscleVolume(data, workout.id)
@@ -86,7 +92,7 @@ fun WorkoutScreen(workout: Workout, data: TrainingData, vm: TrainingViewModel, o
         }
         items(data.entriesFor(workout.id), key = { it.id }) { entry ->
             val exercise = data.exercises.firstOrNull { it.id == entry.exerciseId }
-            if (exercise != null) ExerciseBlock(entry, exercise, data, editable, vm)
+            if (exercise != null) ExerciseBlock(entry, exercise, data, editable, vm) { onExercise(exercise.id) }
         }
         if (editable) item {
             OutlinedButton(onClick = onAdd, modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)) {
@@ -112,16 +118,20 @@ fun WorkoutScreen(workout: Workout, data: TrainingData, vm: TrainingViewModel, o
 }
 
 @Composable
-private fun ExerciseBlock(entry: WorkoutExercise, exercise: Exercise, data: TrainingData, editable: Boolean, vm: TrainingViewModel) {
+private fun ExerciseBlock(entry: WorkoutExercise, exercise: Exercise, data: TrainingData, editable: Boolean, vm: TrainingViewModel, onDetails: () -> Unit) {
     val sets = data.setsFor(entry.id)
-    val previous = data.previousSets(exercise.id, entry.workoutId)
+    val best = remember(data, exercise.id, editable) { data.exerciseResults(exercise.id, if (editable) entry.workoutId else null).bestResult() }
     Card(shape = RoundedCornerShape(24.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)) {
         Column(Modifier.padding(vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(exercise.name, style = MaterialTheme.typography.titleLarge)
+                Text(exercise.name, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable(onClick = onDetails), style = MaterialTheme.typography.titleLarge)
                 Text(exercise.muscleSummary(), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
-                if (editable && previous.isNotEmpty()) {
-                    Text("Last time: " + previous.joinToString(" · ") { "${it.weight} × ${it.reps}" }, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Surface(color = MaterialTheme.colorScheme.primaryContainer, shape = RoundedCornerShape(12.dp), onClick = onDetails) {
+                    Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text("ALL-TIME BENCHMARK", style = MaterialTheme.typography.labelSmall)
+                        Text(best?.let { "${it.set.weight} kg × ${it.set.reps} · ${number(it.set.e1rm)} kg e1RM" } ?: "No finished-session benchmark yet", style = MaterialTheme.typography.titleSmall)
+                        Text(best?.let { "${dateLabel(it.workout.startedAt)} · Finished sessions · View progress →" } ?: "Finish a session to establish your benchmark", style = MaterialTheme.typography.bodySmall)
+                    }
                 }
             }
             Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -132,7 +142,14 @@ private fun ExerciseBlock(entry: WorkoutExercise, exercise: Exercise, data: Trai
                 Spacer(Modifier.width(48.dp))
             }
             sets.forEachIndexed { index, set ->
-                androidx.compose.runtime.key(set.id) { SetRow(set, index + 1, exercise.name, editable, vm) }
+                androidx.compose.runtime.key(set.id) {
+                    Column {
+                        SetRow(set, index + 1, exercise.name, editable, vm)
+                        val previous = data.previousSetFor(set)
+                        Text(previous?.let { "Previous ${if (set.warmup) "warm-up" else "set"}: ${it.set.weight} kg × ${it.set.reps}${if (it.set.rir.isNotEmpty()) " · ${it.set.rir} RIR" else ""} · ${dateLabel(it.workout.startedAt)}" } ?: "Previous ${if (set.warmup) "warm-up" else "set"}: —",
+                            Modifier.padding(start = 20.dp, end = 16.dp, top = 4.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
             }
             if (editable) TextButton(onClick = { vm.addSet(entry.id) }, modifier = Modifier.padding(horizontal = 8.dp)) {
                 Icon(Icons.Rounded.Add, null, Modifier.size(18.dp))

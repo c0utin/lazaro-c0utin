@@ -3,44 +3,53 @@ package com.lazarus.training.ui
 import android.app.Activity
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
-import androidx.compose.material3.dynamicDarkColorScheme
-import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.sp
 import androidx.core.view.WindowCompat
-import android.os.Build
 
+// A fixed training palette instead of wallpaper-derived pastels. Components remain Material 3.
+val TrainingInk = Color(0xFF171D17)
+val TrainingLime = Color(0xFFC5F36B)
 private val LightColors = lightColorScheme(
-    primary = Color(0xFF386A20), onPrimary = Color.White,
-    primaryContainer = Color(0xFFD0EDB5), onPrimaryContainer = Color(0xFF102003),
-    secondaryContainer = Color(0xFFE0E5D6), onSecondaryContainer = Color(0xFF191D14),
-    background = Color(0xFFF7F9F2), surface = Color(0xFFF7F9F2),
-    surfaceContainer = Color(0xFFEBEEE5), surfaceContainerLow = Color(0xFFF1F4EB),
-    surfaceContainerHigh = Color(0xFFE5E9DF),
+    primary = Color(0xFF426518), onPrimary = Color.White,
+    primaryContainer = Color(0xFFD9EEB8), onPrimaryContainer = Color(0xFF172600),
+    secondary = Color(0xFF53634A), secondaryContainer = Color(0xFFE1E7D8), onSecondaryContainer = Color(0xFF202A19),
+    background = Color(0xFFF7F6F0), surface = Color(0xFFF7F6F0), onBackground = TrainingInk, onSurface = TrainingInk,
+    onSurfaceVariant = Color(0xFF555B50), outlineVariant = Color(0xFFD5D8CB),
+    surfaceContainer = Color(0xFFEBEDE3), surfaceContainerLow = Color(0xFFF0F1E9), surfaceContainerHigh = Color(0xFFE4E7DB),
 )
 private val DarkColors = darkColorScheme(
-    primary = Color(0xFFACD68D), onPrimary = Color(0xFF193800),
-    primaryContainer = Color(0xFF295113), onPrimaryContainer = Color(0xFFD0EDB5),
-    background = Color(0xFF11140E), surface = Color(0xFF11140E),
-    surfaceContainer = Color(0xFF1D2119), surfaceContainerLow = Color(0xFF191D15),
+    primary = TrainingLime, onPrimary = Color(0xFF223300),
+    primaryContainer = Color(0xFF34471B), onPrimaryContainer = Color(0xFFD9EEB8),
+    secondary = Color(0xFFBCCBAA), secondaryContainer = Color(0xFF303B29), onSecondaryContainer = Color(0xFFDFE9D2),
+    background = Color(0xFF101410), surface = Color(0xFF101410), onBackground = Color(0xFFE8EDDF), onSurface = Color(0xFFE8EDDF),
+    onSurfaceVariant = Color(0xFFADB6A6), outlineVariant = Color(0xFF354031),
+    surfaceContainer = Color(0xFF20271E), surfaceContainerLow = Color(0xFF191F18), surfaceContainerHigh = Color(0xFF293126),
 )
-
+private val TrainingType = Typography(
+    displaySmall = TextStyle(fontWeight = FontWeight.Black, fontSize = 38.sp, lineHeight = 42.sp, letterSpacing = (-1.2).sp),
+    headlineLarge = TextStyle(fontWeight = FontWeight.ExtraBold, fontSize = 32.sp, lineHeight = 36.sp, letterSpacing = (-0.8).sp),
+    headlineMedium = TextStyle(fontWeight = FontWeight.Bold, fontSize = 28.sp, lineHeight = 32.sp, letterSpacing = (-0.6).sp),
+    titleLarge = TextStyle(fontWeight = FontWeight.Bold, fontSize = 22.sp, lineHeight = 28.sp, letterSpacing = (-0.4).sp),
+    labelSmall = TextStyle(fontWeight = FontWeight.Bold, fontSize = 11.sp, lineHeight = 16.sp, letterSpacing = 1.sp),
+)
 @Composable
 fun LazarusTheme(content: @Composable () -> Unit) {
     val dark = isSystemInDarkTheme()
     val view = LocalView.current
-    val colors = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-        if (dark) dynamicDarkColorScheme(view.context) else dynamicLightColorScheme(view.context)
-    } else if (dark) DarkColors else LightColors
     SideEffect {
         (view.context as? Activity)?.window?.let {
             WindowCompat.getInsetsController(it, view).isAppearanceLightStatusBars = !dark
             WindowCompat.getInsetsController(it, view).isAppearanceLightNavigationBars = !dark
         }
     }
-    MaterialTheme(colorScheme = colors, content = content)
+    MaterialTheme(colorScheme = if (dark) DarkColors else LightColors, typography = TrainingType, content = content)
 }

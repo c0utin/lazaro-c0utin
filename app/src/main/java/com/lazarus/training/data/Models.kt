@@ -91,11 +91,13 @@ data class TrainingData(
         return sets.filter { it.entryId in ids }
     }
     fun previousSets(exerciseId: String, excludingWorkout: String): List<WorkoutSet> {
-        val previous = entries.filter { it.exerciseId == exerciseId && it.workoutId != excludingWorkout }
-            .filter { entry -> workouts.any { it.id == entry.workoutId && it.completedAt != null } }
-            .sortedByDescending { entry -> workouts.first { it.id == entry.workoutId }.startedAt }
-        return previous.firstNotNullOfOrNull { entry ->
-            setsFor(entry.id).filter { it.completed && !it.warmup }.takeIf { it.isNotEmpty() }
-        }.orEmpty()
+        val before = workouts.find { it.id == excludingWorkout }?.startedAt ?: Long.MAX_VALUE
+        val previous = workouts.filter { it.id != excludingWorkout && it.completedAt != null && it.startedAt < before }
+            .sortedWith(compareByDescending<Workout> { it.startedAt }.thenBy { it.id }).firstOrNull { workout ->
+                entriesFor(workout.id).filter { it.exerciseId == exerciseId }.any { entry -> setsFor(entry.id).any { it.completed && setError(it) == null } }
+            } ?: return emptyList()
+        return entriesFor(previous.id).filter { it.exerciseId == exerciseId }.flatMap { setsFor(it.id) }.filter { !it.warmup }.map {
+            if (it.isWorkingResult()) it else it.copy(weight = "", reps = "", rir = "", completed = false)
+        }
     }
 }

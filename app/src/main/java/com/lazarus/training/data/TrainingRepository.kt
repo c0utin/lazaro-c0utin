@@ -86,14 +86,16 @@ class TrainingRepository(private val db: LazarusDatabase) {
         dao.updateSet(row.copy(warmup = !row.warmup))
     }
 
-    suspend fun toggleCompleted(id: String) = db.withTransaction {
+    suspend fun toggleCompleted(id: String): List<String> = db.withTransaction {
         val row = editableSet(id)
         if (!row.completed) require(setError(row) == null) { setError(row).orEmpty() }
+        val records = if (!row.completed) snapshot().recordsFor(row) else emptyList()
         dao.updateSet(row.copy(completed = !row.completed))
         if (!row.completed) {
             val workout = activeWorkout(requireNotNull(dao.entry(row.entryId)).workoutId)
             dao.updateWorkout(workout.copy(restEndsAt = System.currentTimeMillis() + 90_000))
         }
+        records
     }
 
     suspend fun removeSet(id: String): WorkoutSet = db.withTransaction {
@@ -120,6 +122,12 @@ class TrainingRepository(private val db: LazarusDatabase) {
     suspend fun discardWorkout(id: String) = db.withTransaction {
         activeWorkout(id)
         dao.deleteWorkout(id)
+    }
+
+    suspend fun deleteFinishedWorkout(id: String) = db.withTransaction {
+        val workout = requireNotNull(dao.workout(id)) { "This workout no longer exists." }
+        require(workout.completedAt != null) { "Use Discard for an active workout." }
+        dao.deleteWorkout(id) // Foreign keys cascade to this workout's entries and sets only.
     }
 
     suspend fun setRest(id: String, deadline: Long?) = db.withTransaction {

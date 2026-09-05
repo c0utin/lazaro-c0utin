@@ -11,6 +11,8 @@ import com.lazarus.training.data.BackupCodec
 import com.lazarus.training.data.SetField
 import com.lazarus.training.data.TrainingData
 import com.lazarus.training.data.WorkoutSet
+import com.lazarus.training.data.load
+import com.lazarus.training.data.repCount
 import com.lazarus.training.cloud.CloudRestore
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -32,6 +34,9 @@ class TrainingViewModel(application: Application, private val savedState: SavedS
     val failure = _failure.asStateFlow()
     private val _restore = MutableStateFlow<RestorePreview?>(null)
     val restore = _restore.asStateFlow()
+    private val _record = MutableStateFlow<String?>(null)
+    val record = _record.asStateFlow()
+    fun dismissRecord() { _record.value = null }
     val selectedWorkout = savedState.getStateFlow<String?>("workoutId", null)
     private val feedbackChannel = Channel<Feedback>(Channel.UNLIMITED)
     val feedback = feedbackChannel.receiveAsFlow()
@@ -71,7 +76,27 @@ class TrainingViewModel(application: Application, private val savedState: SavedS
     fun addSet(entryId: String) = submit { repository.addSet(entryId) }
     fun editSet(id: String, field: SetField, value: String) = submit { repository.editSet(id, field, value) }
     fun toggleWarmup(id: String) = submit { repository.toggleWarmup(id) }
-    fun toggleCompleted(id: String) = submit { repository.toggleCompleted(id) }
+    fun toggleCompleted(id: String) = submit {
+        val records = repository.toggleCompleted(id)
+        if (records.isNotEmpty()) {
+            val snapshot = repository.snapshot()
+            val set = snapshot.sets.first { it.id == id }
+            val entry = snapshot.entries.first { it.id == set.entryId }
+            val name = snapshot.exercises.first { it.id == entry.exerciseId }.name
+            val key = "$id|${set.load}|${set.repCount}"
+            val seen = savedState.get<ArrayList<String>>("recordFeedback") ?: arrayListOf()
+            if (key !in seen) {
+                savedState["recordFeedback"] = ArrayList((seen + key).takeLast(100))
+                _record.value = "$name\n${set.weight} kg × ${set.reps} · ${records.joinToString(" · ")}"
+            }
+        }
+    }
+    fun deleteWorkout(id: String) = submit {
+        repository.deleteFinishedWorkout(id)
+        if (selectedWorkout.value == id) closeWorkout()
+        cloud.scheduleBackup()
+        feedbackChannel.send(Feedback("Session deleted. Records and analytics updated."))
+    }
     fun removeSet(id: String) = submit {
         val row = repository.removeSet(id)
         feedbackChannel.send(Feedback("Set removed", row))
@@ -112,6 +137,8 @@ class TrainingViewModel(application: Application, private val savedState: SavedS
         submit {
             cloud.restore(preview.cloudOwner) { repository.restore(preview.backup) }
             closeWorkout()
+            dismissRecord()
+            savedState["recordFeedback"] = arrayListOf<String>()
             feedbackChannel.send(Feedback("Backup restored"))
         }
     }

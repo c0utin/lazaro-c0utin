@@ -1,6 +1,6 @@
 # Lazarus
 
-A native, local-first Android training log. Kotlin, Jetpack Compose, Material 3, and Room/SQLite. No web runtime or analytics. Local training needs no account or backend; optional cloud backups use WorkOS, a Cloudflare Worker, and Turso.
+A native, local-first Android training log. Kotlin, Jetpack Compose, Material 3, and Room/SQLite. No web runtime or usage telemetry. Local training needs no account or backend; optional cloud backups use WorkOS, a Cloudflare Worker, and Turso.
 
 ## Features
 
@@ -10,11 +10,13 @@ A native, local-first Android training log. Kotlin, Jetpack Compose, Material 3,
 - Every field edit goes into Room, including unfinished input. Complete a set only after its values pass validation.
 - Start a 90-second rest on completion. Add 30 seconds, skip, or restart. The stored deadline survives app restarts.
 - Previous working sets prefill the next workout. Completed workout history and volume exclude unchecked sets and warm-ups as appropriate.
-- Delete a set with Undo. Discarding a workout requires confirmation.
+- Delete a set with Undo. Discarding a workout or deleting a completed session requires confirmation.
+- In-app PR banners and haptics, per-set previous-session comparisons, and an all-time benchmark on each workout exercise.
+- A training overview with period filters, activity calendar, volume charts, and muscle balance. Exercise detail pages show estimated 1RM trends, best sets by reps, and session history. All calculations run locally. See [analytics rules](docs/training-analytics.md).
 - Manual, versioned JSON backup and restore through Android's Storage Access Framework. Reads backup versions 1 and 2; new exports use version 2.
 - Local Convex snapshot converter, preserved muscle contributions, weighted muscle volume, and imported workout notes. See [migration instructions](docs/convex-migration.md).
 - Optional WorkOS sign-in and private cloud snapshots, with account association, background retries, per-device history, and verified restore. See [cloud setup](docs/cloud-backup.md).
-- System light/dark mode, Material You dynamic colors on Android 12+, native keyboard/focus, and completion haptics.
+- Material 3 with a charcoal, warm off-white, and lime palette, stronger typography, system light/dark mode, native keyboard/focus, and completion haptics.
 
 Manual file backups can go to Google Drive if its document provider is installed. Configured cloud backup uploads after completed workouts and periodically, but only after explicit account association. Neither option merges devices. File backups are unencrypted, and cloud snapshots are not end-to-end encrypted. Keep a copy outside the phone before uninstalling or clearing app storage.
 
@@ -81,7 +83,7 @@ Backups contain a required format identifier and version, creation time, exercis
 
 ## Scope and limitations
 
-- Android 8.0+; kg and reps only. No routines, pounds, charts, exercise photos, or historical workout editing yet.
+- Android 8.0+; kg and reps only. No routines, pounds, exercise photos, or historical set editing yet.
 - Rest timers show the correct remaining time when reopened but do not deliver background notifications or alarms. Changing the device clock can affect them.
 - Optional cloud backup requires a deployed/configured Worker, Turso credentials on the Worker, and registered WorkOS callbacks. It is not live merely because the app builds. Android's automatic OS backup and device transfer remain disabled.
 - Cloud snapshots are limited to 5 MB, ten per device, and five devices per account. Manual file backups support 20 MB.

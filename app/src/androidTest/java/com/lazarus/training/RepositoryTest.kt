@@ -140,6 +140,41 @@ class RepositoryTest {
         assertTrue(repository.snapshot().exercises.isEmpty())
     }
 
+    @Test fun deletingFinishedSessionCascadesOnlyItsOwnDataAndPersists() = runBlocking {
+        val source = Backup(
+            exercises = listOf(Exercise("e", "Bench", "Chest")),
+            workouts = listOf(Workout("w", "Workout", 1000, 2000), Workout("active", "Workout", 3000)),
+            entries = listOf(WorkoutExercise("entry", "w", "e", 0), WorkoutExercise("active-entry", "active", "e", 0)),
+            sets = listOf(WorkoutSet("s", "entry", 0, "60", "10", completed = true), WorkoutSet("draft", "active-entry", 0)),
+        )
+        repository.restore(source)
+        try { repository.deleteFinishedWorkout("active"); fail("Must not delete active session through history") } catch (_: IllegalArgumentException) { }
+        assertEquals(2, repository.snapshot().workouts.size)
+        repository.deleteFinishedWorkout("w")
+        db.close(); open()
+        val after = repository.snapshot()
+        assertEquals(listOf("active"), after.workouts.map { it.id })
+        assertEquals(listOf("draft"), after.sets.map { it.id })
+        assertEquals(listOf("active-entry"), after.entries.map { it.id })
+        assertEquals(source.exercises, after.exercises)
+        repository.backup().validate()
+    }
+
+    @Test fun completedSetReturnsRecordOnlyAfterValidatedCommit() = runBlocking {
+        repository.restore(Backup(
+            exercises = listOf(Exercise("e", "Bench", "Chest")),
+            workouts = listOf(Workout("old", "Workout", 1000, 2000), Workout("active", "Workout", 3000)),
+            entries = listOf(WorkoutExercise("old-entry", "old", "e", 0), WorkoutExercise("entry", "active", "e", 0)),
+            sets = listOf(WorkoutSet("old-set", "old-entry", 0, "60", "10", completed = true), WorkoutSet("new-set", "entry", 0, "65", "10")),
+        ))
+        assertEquals(3, repository.toggleCompleted("new-set").size)
+        assertTrue(repository.snapshot().sets.first { it.id == "new-set" }.completed)
+        assertTrue(repository.toggleCompleted("new-set").isEmpty())
+        repository.editSet("new-set", SetField.Reps, "")
+        try { repository.toggleCompleted("new-set"); fail("Invalid set") } catch (_: IllegalArgumentException) { }
+        assertFalse(repository.snapshot().sets.first { it.id == "new-set" }.completed)
+    }
+
     @Test fun cannotCompleteInvalidSetOrEditFinishedWorkout() = runBlocking {
         repository.seed()
         val id = repository.startWorkout()
