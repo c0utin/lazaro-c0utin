@@ -150,6 +150,7 @@ class TrainingViewModel(application: Application, private val savedState: SavedS
         feedbackChannel.send(Feedback("Session deleted"))
     }
     fun removeSet(id: String) = submit {
+        dismissRecord()
         if (_historyEdit.value?.draft?.sets?.any { it.id == id } == true) {
             revise { it.copy(sets = it.sets.filterNot { row -> row.id == id }) }
             return@submit
@@ -165,7 +166,6 @@ class TrainingViewModel(application: Application, private val savedState: SavedS
         feedbackChannel.send(Feedback("Workout saved"))
     }
     fun discardWorkout(id: String) = submit { repository.discardWorkout(id); closeWorkout() }
-    fun rest(id: String, deadline: Long?) = submit { repository.setRest(id, deadline) }
 
     fun exportBackup(uri: Uri) = submit {
         val text = withContext(Dispatchers.IO) { BackupCodec.encode(repository.backup()) }

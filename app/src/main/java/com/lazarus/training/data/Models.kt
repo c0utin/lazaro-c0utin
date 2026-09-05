@@ -33,6 +33,7 @@ data class Workout(
     val title: String,
     val startedAt: Long,
     val completedAt: Long? = null,
+    // Legacy backup field. Retained for lossless imports; the UI uses startedAt for its clock.
     val restEndsAt: Long? = null,
     val notes: String? = null,
     val convexSourceJson: String? = null,

@@ -120,7 +120,7 @@ private fun ExerciseBlock(entry: WorkoutExercise, exercise: Exercise, data: Trai
             }
             sets.forEachIndexed { index, set ->
                 key(set.id) {
-                    Column {
+                    SwipeSetRow(set.id, index + 1, exercise.name, editable, onDelete = { vm.removeSet(set.id) }) {
                         SetRow(set, index + 1, exercise.name, editable, editingHistory, vm)
                         val previous = data.previousSetFor(set)
                         if (previousDate != null) Text(previous?.let { "Prev ${it.set.weight} × ${it.set.reps}${if (it.set.rir.isNotEmpty()) " · ${it.set.rir} RIR" else ""}" } ?: "Prev —",
@@ -148,10 +148,13 @@ private fun SetRow(set: WorkoutSet, index: Int, exerciseName: String, editable: 
     val fields = editingHistory || (editable && !set.completed)
     Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp).heightIn(min = if (editable) 48.dp else 36.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
         if (editable) Box {
-            TextButton(onClick = { menu = true }, modifier = Modifier.size(48.dp).semantics { contentDescription = "Options for set $index, $exerciseName" }, contentPadding = PaddingValues(0.dp)) { Text(if (set.warmup) "W" else index.toString()) }
+            TextButton(onClick = { menu = true }, modifier = Modifier.size(48.dp).semantics { contentDescription = "Options for set $index, $exerciseName" }, contentPadding = PaddingValues(0.dp)) {
+                Text(if (set.warmup) "W" else index.toString())
+                Icon(Icons.Rounded.ExpandMore, null, Modifier.size(12.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
             DropdownMenu(menu, { menu = false }) {
                 DropdownMenuItem(text = { Text(if (set.warmup) "Mark as working set" else "Mark as warm-up") }, onClick = { vm.toggleWarmup(set.id); menu = false })
-                DropdownMenuItem(text = { Text("Delete set") }, onClick = { vm.removeSet(set.id); menu = false })
+                DropdownMenuItem(text = { Text("Delete set", color = MaterialTheme.colorScheme.error) }, leadingIcon = { Icon(Icons.Rounded.DeleteOutline, null, tint = MaterialTheme.colorScheme.error) }, onClick = { vm.removeSet(set.id); menu = false })
             }
         } else Text(if (set.warmup) "W" else index.toString(), Modifier.width(32.dp), textAlign = TextAlign.Center, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         if (fields) {
@@ -189,28 +192,22 @@ private fun SessionText(id: String, value: String, label: String, limit: Int, mu
 }
 
 @Composable
-fun RestBar(workout: Workout, vm: TrainingViewModel) {
-    var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
+fun SessionTimer(workout: Workout) {
+    var now by remember(workout.id) { mutableLongStateOf(System.currentTimeMillis()) }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
-    LaunchedEffect(workout.restEndsAt, lifecycle) {
+    LaunchedEffect(workout.id, workout.startedAt, workout.completedAt, lifecycle) {
         lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
             now = System.currentTimeMillis()
-            val deadline = workout.restEndsAt
-            while (deadline != null && now < deadline) { delay(250); now = System.currentTimeMillis() }
+            while (workout.completedAt == null) { delay(1000); now = System.currentTimeMillis() }
         }
     }
-    val seconds = (((workout.restEndsAt ?: now) - now + 999) / 1000).coerceAtLeast(0)
+    val time = sessionTime(workout.startedAt, workout.completedAt ?: now)
     Surface(color = MaterialTheme.colorScheme.surfaceContainer, tonalElevation = 3.dp) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Icon(Icons.Rounded.Timer, null, tint = MaterialTheme.colorScheme.primary)
-            Column(Modifier.weight(1f)) {
-                Text(if (workout.restEndsAt == null) "Rest timer" else if (seconds == 0L) "Ready" else "Rest", style = MaterialTheme.typography.labelMedium)
-                Text(if (workout.restEndsAt != null) "%d:%02d".format(seconds / 60, seconds % 60) else "1:30", style = MaterialTheme.typography.titleLarge)
-            }
-            if (seconds > 0) {
-                TextButton(onClick = { vm.rest(workout.id, (workout.restEndsAt ?: now) + 30_000) }) { Text("+30s") }
-                TextButton(onClick = { vm.rest(workout.id, null) }) { Text("Skip") }
-            } else TextButton(onClick = { vm.rest(workout.id, System.currentTimeMillis() + 90_000) }) { Text("Start") }
+        Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Icon(Icons.Rounded.Timer, null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.primary)
+            Text("Session", Modifier.weight(1f), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(time, Modifier.semantics { contentDescription = "Session elapsed time: $time" },
+                style = MaterialTheme.typography.titleLarge.copy(fontFeatureSettings = "tnum"))
         }
     }
 }

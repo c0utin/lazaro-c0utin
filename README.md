@@ -8,7 +8,8 @@ A native, local-first Android training log. Kotlin, Jetpack Compose, Material 3,
 - A bundled library of 26 exercises, offline search, and custom exercises.
 - Log kg, reps, optional reps in reserve, and warm-up sets. Use 0 kg for bodyweight exercises.
 - Every field edit goes into Room, including unfinished input. Complete a set only after its values pass validation.
-- Start a 90-second rest on completion. Add 30 seconds, skip, or restart. The stored deadline survives app restarts.
+- Live session clock, derived from the saved workout start. It keeps elapsed time across app restarts and screen locking.
+- Swipe a set left to delete it, or tap its number for the menu. Active-session deletions offer Undo; historical deletions stay in the edit draft until Save.
 - Previous working sets prefill the next workout. Completed workout history and volume exclude unchecked sets and warm-ups as appropriate.
 - Delete a set with Undo. Discarding a workout or deleting a completed session requires confirmation.
 - Remove exercises from an active session, with confirmation. The exercise library is untouched.
@@ -86,7 +87,7 @@ Backups contain a required format identifier and version, creation time, exercis
 ## Scope and limitations
 
 - Android 8.0+; kg and reps only. No routines, pounds, or exercise photos yet. Historical editing preserves the original session dates and duration.
-- Rest timers show the correct remaining time when reopened but do not deliver background notifications or alarms. Changing the device clock can affect them.
+- Session time uses the device clock and continues while the app is closed. Changing the device clock can affect elapsed time. Legacy rest deadlines remain readable in backups but are no longer used.
 - Optional cloud backup requires a deployed/configured Worker, Turso credentials on the Worker, and registered WorkOS callbacks. It is not live merely because the app builds. Android's automatic OS backup and device transfer remain disabled.
 - Cloud snapshots are limited to 5 MB, ten per device, and five devices per account. Manual file backups support 20 MB.
 - Convert Convex ZIP snapshots with `scripts/migrate_convex.py` before importing. The converter refuses snapshots with exercise pictures or unsupported nonempty tables rather than silently dropping them.

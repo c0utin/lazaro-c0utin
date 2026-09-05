@@ -59,7 +59,7 @@ class RepositoryTest {
         repository.backup().validate()
     }
 
-    @Test fun draftsCompletedSetsAndTimerSurviveDatabaseReopen() = runBlocking {
+    @Test fun draftsAndCompletedSetsSurviveDatabaseReopenWithoutStartingRest() = runBlocking {
         repository.seed()
         val id = repository.startWorkout()
         repository.addToWorkout(id, repository.snapshot().exercises.first().id)
@@ -75,7 +75,7 @@ class RepositoryTest {
         open()
         assertEquals(before, repository.snapshot())
         assertEquals(id, repository.startWorkout())
-        assertNotNull(repository.snapshot().active!!.restEndsAt)
+        assertNull(repository.snapshot().active!!.restEndsAt)
     }
 
     @Test fun restoreReplacesInsteadOfMergingAndInvalidRestoreLeavesDataUntouched() = runBlocking {

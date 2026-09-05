@@ -71,6 +71,25 @@ class SessionEditorFlowTest {
             assertNull(repository.historyEdit())
         }
     }
+    @Test fun historicalSwipeStaysInTheDraftUntilSave() {
+        homeReady()
+        compose.onNodeWithText("History").performClick()
+        compose.onNodeWithText("Bench press").performClick()
+        compose.onNodeWithTag("swipe-set-s").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Edit session").performClick()
+        compose.waitUntil(10_000) { compose.onAllNodesWithTag("swipe-set-s").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithTag("swipe-set-s").performTouchInput { swipeLeft() }
+        compose.waitUntil(10_000) { compose.onAllNodesWithTag("swipe-set-s").fetchSemanticsNodes().isEmpty() }
+        runBlocking {
+            assertTrue(repository.historyEdit()!!.draft.sets.isEmpty())
+            assertEquals("60", repository.backup().sets.single().weight)
+        }
+        compose.onNodeWithContentDescription("Back").performClick()
+        compose.onNodeWithText("Discard edits").performClick()
+        compose.waitUntil(10_000) { compose.onAllNodesWithContentDescription("Edit session").fetchSemanticsNodes().isNotEmpty() }
+        runBlocking { assertEquals(1, repository.snapshot().sets.size); assertNull(repository.historyEdit()) }
+    }
+
     @Test fun backAllowsKeepingOrDiscardingEdits() {
         openEditor()
         compose.onNodeWithContentDescription("Weight in kg, set 1, Bench press").performTextReplacement("70")

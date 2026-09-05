@@ -23,8 +23,8 @@ android {
         applicationId = "com.lazarus.training"
         minSdk = 26
         targetSdk = 36
-        versionCode = 5
-        versionName = "0.5.0"
+        versionCode = 6
+        versionName = "0.6.0"
         buildConfigField("String", "WORKOS_CLIENT_ID", quoted(publicConfig("workosClientId", "LAZARUS_WORKOS_CLIENT_ID")))
         buildConfigField("String", "CLOUD_API_URL", quoted(publicConfig("cloudApiUrl", "LAZARUS_CLOUD_API_URL")))
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"

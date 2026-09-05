@@ -177,7 +177,7 @@ fun LazarusApp(vm: TrainingViewModel, openBackupRequest: Int = 0) {
         },
         bottomBar = {
             if (activeScreen) {
-                Box(Modifier.windowInsetsPadding(WindowInsets.navigationBars)) { RestBar(workout, vm) }
+                Box(Modifier.windowInsetsPadding(WindowInsets.navigationBars)) { SessionTimer(workout) }
             } else if (selectedId == null && detailId == null) {
                 NavigationBar {
                     titles.forEachIndexed { index, title ->
