@@ -25,6 +25,11 @@ interface TrainingDao {
     @Insert suspend fun insertSets(rows: List<WorkoutSet>)
     @Update suspend fun updateSet(row: WorkoutSet)
     @Update suspend fun updateWorkout(row: Workout)
+    @Query("SELECT * FROM session_edit_drafts WHERE id = 1") suspend fun historyDraft(): SessionEditDraft?
+    @Insert(onConflict = androidx.room.OnConflictStrategy.REPLACE) suspend fun saveHistoryDraft(draft: SessionEditDraft)
+    @Query("DELETE FROM session_edit_drafts") suspend fun clearHistoryDraft()
+    @Query("DELETE FROM workout_exercises WHERE id = :id") suspend fun deleteEntry(id: String)
+    @Query("DELETE FROM workout_exercises WHERE workoutId = :workoutId") suspend fun deleteWorkoutEntries(workoutId: String)
     @Query("DELETE FROM workout_sets WHERE id = :id") suspend fun deleteSet(id: String)
     @Query("DELETE FROM workouts WHERE id = :id") suspend fun deleteWorkout(id: String)
     @Query("DELETE FROM workout_sets") suspend fun clearSets()
@@ -33,7 +38,7 @@ interface TrainingDao {
     @Query("DELETE FROM exercises") suspend fun clearExercises()
 }
 
-@Database(entities = [AppMetadata::class, Exercise::class, Workout::class, WorkoutExercise::class, WorkoutSet::class], version = 2, exportSchema = true)
+@Database(entities = [AppMetadata::class, Exercise::class, Workout::class, WorkoutExercise::class, WorkoutSet::class, SessionEditDraft::class], version = 3, exportSchema = true)
 @TypeConverters(MuscleConverters::class)
 abstract class LazarusDatabase : RoomDatabase() {
     abstract fun trainingDao(): TrainingDao

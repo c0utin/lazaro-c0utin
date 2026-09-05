@@ -49,7 +49,7 @@ fun LibraryScreen(
     val filtered = exercises.filter { it.name.contains(query, true) || it.muscleSummary().contains(query, true) }
     LazyColumn(contentPadding = PaddingValues(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         item {
-            SectionHeading(if (onPick == null) "Your exercise library" else "Add an exercise", "Search by exercise or muscle. Everything is available offline.")
+            if (onPick != null) SectionHeading("Add an exercise")
         }
         item {
             OutlinedTextField(query, { query = it }, modifier = Modifier.fillMaxWidth(), singleLine = true,
@@ -58,7 +58,7 @@ fun LibraryScreen(
         item {
             TextButton(onClick = { creating = true }) { Icon(Icons.Rounded.Add, null); Text("Create exercise", Modifier.padding(start = 8.dp)) }
         }
-        if (filtered.isEmpty()) item { Text("No matches. Try another name or create your own exercise.", Modifier.padding(12.dp)) }
+        if (filtered.isEmpty()) item { Text("No matching exercises.", Modifier.padding(12.dp)) }
         items(filtered, key = { it.id }) { exercise ->
             val added = exercise.id in selected
             ListItem(

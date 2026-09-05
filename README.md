@@ -11,12 +11,14 @@ A native, local-first Android training log. Kotlin, Jetpack Compose, Material 3,
 - Start a 90-second rest on completion. Add 30 seconds, skip, or restart. The stored deadline survives app restarts.
 - Previous working sets prefill the next workout. Completed workout history and volume exclude unchecked sets and warm-ups as appropriate.
 - Delete a set with Undo. Discarding a workout or deleting a completed session requires confirmation.
+- Remove exercises from an active session, with confirmation. The exercise library is untouched.
+- Edit completed sessions without reopening them: sets, warm-ups, exercise lists, title, and notes. Edits persist in a Room draft until Save or Discard. See [session editing](docs/session-editing.md).
 - In-app PR banners and haptics, per-set previous-session comparisons, and an all-time benchmark on each workout exercise.
 - A training overview with period filters, activity calendar, volume charts, and muscle balance. Exercise detail pages show estimated 1RM trends, best sets by reps, and session history. All calculations run locally. See [analytics rules](docs/training-analytics.md).
 - Manual, versioned JSON backup and restore through Android's Storage Access Framework. Reads backup versions 1 and 2; new exports use version 2.
 - Local Convex snapshot converter, preserved muscle contributions, weighted muscle volume, and imported workout notes. See [migration instructions](docs/convex-migration.md).
 - Optional WorkOS sign-in and private cloud snapshots, with account association, background retries, per-device history, and verified restore. See [cloud setup](docs/cloud-backup.md).
-- Material 3 with a charcoal, warm off-white, and lime palette, stronger typography, system light/dark mode, native keyboard/focus, and completion haptics.
+- Material 3 with a sage, gold, and rust palette, compact numeric rows, system light/dark mode, native keyboard/focus, and completion haptics.
 
 Manual file backups can go to Google Drive if its document provider is installed. Configured cloud backup uploads after completed workouts and periodically, but only after explicit account association. Neither option merges devices. File backups are unencrypted, and cloud snapshots are not end-to-end encrypted. Keep a copy outside the phone before uninstalling or clearing app storage.
 
@@ -79,11 +81,11 @@ scripts/test-android.sh Isolated emulator tests
 
 UI reads consistent snapshots from Room. A single ViewModel command queue orders field edits, completion, export, and restore. Repository transactions enforce the workout invariants. There is no optimistic server state or row synchronization. Cloud snapshots have their own durable retry file and background work, separate from local edits.
 
-Backups contain a required format identifier and version, creation time, exercises, workouts, workout exercises, and sets. Version 2 adds muscle contributions, creation/update dates, workout notes, and optional original Convex documents. `convexSourceJson` is archival provenance from migration time; live fields remain authoritative after edits. Room schema 2 has an explicit, tested migration from schema 1. Reads are capped at 20 MB. Restore validates IDs, relationships, dates, counts, and completed set values before replacing all training records in one database transaction. It does not merge records. Internal first-run metadata is not part of the export.
+Backups contain a required format identifier and version, creation time, exercises, workouts, workout exercises, and sets. Version 2 adds muscle contributions, creation/update dates, workout notes, and optional original Convex documents. `convexSourceJson` is archival provenance from migration time; live fields remain authoritative after edits. Room schema 3 adds durable session-edit drafts, with explicit, tested migrations from schemas 1 and 2. Reads are capped at 20 MB. Restore validates IDs, relationships, dates, counts, and completed set values before replacing all training records in one database transaction. It does not merge records. Internal first-run metadata and unapplied historical edit drafts are not part of the export. Save edits before backing up.
 
 ## Scope and limitations
 
-- Android 8.0+; kg and reps only. No routines, pounds, exercise photos, or historical set editing yet.
+- Android 8.0+; kg and reps only. No routines, pounds, or exercise photos yet. Historical editing preserves the original session dates and duration.
 - Rest timers show the correct remaining time when reopened but do not deliver background notifications or alarms. Changing the device clock can affect them.
 - Optional cloud backup requires a deployed/configured Worker, Turso credentials on the Worker, and registered WorkOS callbacks. It is not live merely because the app builds. Android's automatic OS backup and device transfer remain disabled.
 - Cloud snapshots are limited to 5 MB, ten per device, and five devices per account. Manual file backups support 20 MB.

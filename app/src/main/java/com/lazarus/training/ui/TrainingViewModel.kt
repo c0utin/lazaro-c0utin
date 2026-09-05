@@ -11,6 +11,8 @@ import com.lazarus.training.data.BackupCodec
 import com.lazarus.training.data.SetField
 import com.lazarus.training.data.TrainingData
 import com.lazarus.training.data.WorkoutSet
+import com.lazarus.training.data.HistoryEdit
+import com.lazarus.training.data.SessionRevision
 import com.lazarus.training.data.load
 import com.lazarus.training.data.repCount
 import com.lazarus.training.cloud.CloudRestore
@@ -34,6 +36,8 @@ class TrainingViewModel(application: Application, private val savedState: SavedS
     val failure = _failure.asStateFlow()
     private val _restore = MutableStateFlow<RestorePreview?>(null)
     val restore = _restore.asStateFlow()
+    private val _historyEdit = MutableStateFlow<HistoryEdit?>(null)
+    val historyEdit = _historyEdit.asStateFlow()
     private val _record = MutableStateFlow<String?>(null)
     val record = _record.asStateFlow()
     fun dismissRecord() { _record.value = null }
@@ -52,6 +56,10 @@ class TrainingViewModel(application: Application, private val savedState: SavedS
                 catch (error: Exception) { _failure.value = error.message ?: "The operation failed. Please try again." }
                 finally { _pending.value -= 1 }
             }
+        }
+        submit {
+            _historyEdit.value = repository.historyEdit()
+            _historyEdit.value?.let { openWorkout(it.original.workout.id) }
         }
         viewModelScope.launch {
             try {
@@ -72,11 +80,55 @@ class TrainingViewModel(application: Application, private val savedState: SavedS
     fun closeWorkout() { savedState["workoutId"] = null }
     fun startWorkout() = submit { openWorkout(repository.startWorkout()) }
     fun createExercise(name: String, muscle: String) = submit { repository.addExercise(name, muscle) }
-    fun addExercise(workoutId: String, exerciseId: String) = submit { repository.addToWorkout(workoutId, exerciseId) }
-    fun addSet(entryId: String) = submit { repository.addSet(entryId) }
-    fun editSet(id: String, field: SetField, value: String) = submit { repository.editSet(id, field, value) }
-    fun toggleWarmup(id: String) = submit { repository.toggleWarmup(id) }
+    fun beginHistoryEdit(id: String) = submit {
+        dismissRecord()
+        val edit = repository.beginHistoryEdit(id)
+        if (selectedWorkout.value != id && !edit.changed) repository.discardHistoryEdit()
+        else { _historyEdit.value = edit; openWorkout(id) }
+    }
+    fun saveHistoryEdit() = submit {
+        repository.saveHistoryEdit()
+        _data.value = repository.snapshot()
+        _historyEdit.value = null
+        cloud.scheduleBackup()
+        feedbackChannel.send(Feedback("Session updated"))
+    }
+    fun discardHistoryEdit() = submit { repository.discardHistoryEdit(); _historyEdit.value = null }
+    private suspend fun revise(change: (SessionRevision) -> SessionRevision) { _historyEdit.value = repository.changeHistoryEdit(change) }
+    fun editSessionInfo(title: String? = null, notes: String? = null) = submit {
+        require(title == null || title.length <= 100)
+        require(notes == null || notes.length <= 10_000)
+        revise { it.copy(workout = it.workout.copy(title = title ?: it.workout.title, notes = notes ?: it.workout.notes)) }
+    }
+    fun addExercise(workoutId: String, exerciseId: String) = submit {
+        if (_historyEdit.value?.draft?.workout?.id == workoutId) revise { it.addExercise(exerciseId) }
+        else repository.addToWorkout(workoutId, exerciseId)
+    }
+    fun removeExercise(entryId: String) = submit {
+        if (_historyEdit.value?.draft?.entries?.any { it.id == entryId } == true) revise { it.removeExercise(entryId) }
+        else repository.removeExercise(entryId)
+        dismissRecord()
+    }
+    fun addSet(entryId: String) = submit {
+        if (_historyEdit.value?.draft?.entries?.any { it.id == entryId } == true) revise { it.addSet(entryId) } else repository.addSet(entryId)
+    }
+    fun editSet(id: String, field: SetField, value: String) = submit {
+        require(value.length <= 12)
+        if (_historyEdit.value?.draft?.sets?.any { it.id == id } == true) revise { revision -> revision.updateSet(id) { row -> when (field) {
+            SetField.Weight -> row.copy(weight = value)
+            SetField.Reps -> row.copy(reps = value)
+            SetField.Rir -> row.copy(rir = value)
+        } } } else repository.editSet(id, field, value)
+    }
+    fun toggleWarmup(id: String) = submit {
+        if (_historyEdit.value?.draft?.sets?.any { it.id == id } == true) revise { it.updateSet(id) { row -> row.copy(warmup = !row.warmup) } }
+        else repository.toggleWarmup(id)
+    }
     fun toggleCompleted(id: String) = submit {
+        if (_historyEdit.value?.draft?.sets?.any { it.id == id } == true) {
+            revise { it.updateSet(id) { row -> row.copy(completed = !row.completed) } }
+            return@submit
+        }
         val records = repository.toggleCompleted(id)
         if (records.isNotEmpty()) {
             val snapshot = repository.snapshot()
@@ -95,9 +147,13 @@ class TrainingViewModel(application: Application, private val savedState: SavedS
         repository.deleteFinishedWorkout(id)
         if (selectedWorkout.value == id) closeWorkout()
         cloud.scheduleBackup()
-        feedbackChannel.send(Feedback("Session deleted. Records and analytics updated."))
+        feedbackChannel.send(Feedback("Session deleted"))
     }
     fun removeSet(id: String) = submit {
+        if (_historyEdit.value?.draft?.sets?.any { it.id == id } == true) {
+            revise { it.copy(sets = it.sets.filterNot { row -> row.id == id }) }
+            return@submit
+        }
         val row = repository.removeSet(id)
         feedbackChannel.send(Feedback("Set removed", row))
     }
@@ -136,6 +192,7 @@ class TrainingViewModel(application: Application, private val savedState: SavedS
         _restore.value = null
         submit {
             cloud.restore(preview.cloudOwner) { repository.restore(preview.backup) }
+            _historyEdit.value = null
             closeWorkout()
             dismissRecord()
             savedState["recordFeedback"] = arrayListOf<String>()

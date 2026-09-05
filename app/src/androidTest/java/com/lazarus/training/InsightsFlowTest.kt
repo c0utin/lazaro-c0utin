@@ -23,7 +23,7 @@ class InsightsFlowTest {
         compose.waitUntil(10_000) { compose.onAllNodesWithText("Start workout").fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithText("Exercises").performClick()
         compose.onNodeWithText("Bench press").performClick()
-        compose.onNodeWithText("BEST EST. 1RM · KG").assertIsDisplayed()
+        compose.onNodeWithText("Est. 1RM · kg").assertIsDisplayed()
         compose.onNodeWithTag("exercise-insights").performScrollToNode(hasText("Best by reps"))
         compose.onNodeWithText("Best by reps").assertIsDisplayed()
         compose.onNodeWithContentDescription("Back").performClick()
@@ -31,7 +31,7 @@ class InsightsFlowTest {
         compose.onNodeWithText("Bench press").performClick()
         compose.onNodeWithContentDescription("Delete session").performClick()
         compose.onNodeWithText("Keep session").performClick()
-        compose.onNodeWithText("Workout complete").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Edit session").assertIsDisplayed()
         compose.onNodeWithContentDescription("Delete session").performClick()
         compose.onNodeWithText("Delete session").performClick()
         compose.waitUntil(10_000) { compose.onAllNodesWithText("Nothing logged yet").fetchSemanticsNodes().isNotEmpty() }
@@ -41,16 +41,16 @@ class InsightsFlowTest {
         compose.onNodeWithText("Start workout").performClick()
         compose.onNodeWithText("Add exercise").performClick()
         compose.onNodeWithText("Bench press").performClick()
-        compose.onNodeWithText("ALL-TIME BENCHMARK").assertIsDisplayed()
-        compose.onNodeWithText("Previous set: 60 kg × 10", substring = true).assertExists()
+        compose.onNodeWithContentDescription("Best set:", substring = true).assertIsDisplayed()
+        compose.onNodeWithText("Prev 60 × 10", substring = true).assertExists()
         compose.onNodeWithContentDescription("Weight in kg, set 1, Bench press").performTextReplacement("65")
         compose.onNodeWithContentDescription("Reps in reserve, set 1, Bench press").performImeAction()
         compose.onNodeWithContentDescription("Complete set 1, Bench press").performClick()
-        compose.waitUntil(10_000) { compose.onAllNodesWithText("NEW PERSONAL RECORD").fetchSemanticsNodes().isNotEmpty() }
+        compose.waitUntil(10_000) { compose.onAllNodesWithText("PR").fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithText("Nice").performClick()
         compose.onNodeWithContentDescription("Uncheck set 1, Bench press").performClick()
         compose.onNodeWithContentDescription("Complete set 1, Bench press").performClick()
         compose.waitForIdle()
-        compose.onNodeWithText("NEW PERSONAL RECORD").assertDoesNotExist()
+        compose.onNodeWithText("PR").assertDoesNotExist()
     }
 }

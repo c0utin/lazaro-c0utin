@@ -4,13 +4,14 @@ import android.app.Application
 import androidx.room.Room
 import com.lazarus.training.data.LazarusDatabase
 import com.lazarus.training.data.MIGRATION_1_2
+import com.lazarus.training.data.MIGRATION_2_3
 import com.lazarus.training.data.TrainingRepository
 import com.lazarus.training.cloud.CloudManager
 
 class LazarusApplication : Application() {
     private val database by lazy {
         Room.databaseBuilder(this, LazarusDatabase::class.java, "lazarus.db")
-            .addMigrations(MIGRATION_1_2).build()
+            .addMigrations(MIGRATION_1_2, MIGRATION_2_3).build()
     }
     val repository by lazy { TrainingRepository(database) }
     val cloud by lazy { CloudManager(this, repository) }

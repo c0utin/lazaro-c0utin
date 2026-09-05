@@ -16,6 +16,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
+import androidx.compose.material3.Surface
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -62,7 +63,9 @@ fun CloudBackupPanel(training: TrainingViewModel, workoutCount: Int, vm: CloudVi
             if (state.user == null) {
                 Button(onClick = vm::signIn, enabled = !state.busy, modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)) { Text("Sign in for cloud backup") }
             } else {
-                if (state.accountMismatch) Text("These local workouts belong to another cloud account. Uploads stay off. Sign into that account, or export your local data and explicitly restore a backup from this account.", color = MaterialTheme.colorScheme.error)
+                if (state.accountMismatch) Surface(color = MaterialTheme.colorScheme.errorContainer, contentColor = MaterialTheme.colorScheme.onErrorContainer, shape = MaterialTheme.shapes.medium) {
+                    Text("These workouts belong to another cloud account. Uploads are off. Sign into that account, or export your data before restoring a different library.", Modifier.padding(12.dp))
+                }
                 else if (!state.enabled) Button(onClick = { confirmEnable = true }, enabled = !state.busy, modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)) { Text("Enable cloud backup") }
                 else {
                     Button(onClick = vm::backupNow, enabled = !state.busy, modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)) { Text("Back up now") }

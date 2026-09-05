@@ -62,6 +62,53 @@ class TrainingRepository(private val db: LazarusDatabase) {
         dao.insertSets(rows)
     }
 
+    suspend fun removeExercise(entryId: String) = db.withTransaction {
+        val entry = requireNotNull(dao.entry(entryId)) { "This exercise is no longer in the session." }
+        activeWorkout(entry.workoutId)
+        dao.deleteEntry(entryId)
+    }
+
+    suspend fun historyEdit(): HistoryEdit? = dao.historyDraft()?.let { HistoryEdit.decode(it.payload) }
+
+    suspend fun beginHistoryEdit(id: String): HistoryEdit = db.withTransaction {
+        historyEdit()?.let {
+            require(it.original.workout.id == id) { "Save or discard the other session's edits first." }
+            return@withTransaction it
+        }
+        val original = SessionRevision.capture(snapshot(), id)
+        require(original.workout.completedAt != null) { "This session is still active." }
+        HistoryEdit(original).also { dao.saveHistoryDraft(SessionEditDraft(payload = HistoryEdit.encode(it))) }
+    }
+
+    suspend fun changeHistoryEdit(change: (SessionRevision) -> SessionRevision): HistoryEdit = db.withTransaction {
+        val current = requireNotNull(historyEdit()) { "Open edit mode first." }
+        current.copy(draft = change(current.draft)).also {
+            require(it.draft.workout.id == current.original.workout.id)
+            dao.saveHistoryDraft(SessionEditDraft(payload = HistoryEdit.encode(it)))
+        }
+    }
+
+    suspend fun discardHistoryEdit() = dao.clearHistoryDraft()
+
+    suspend fun saveHistoryEdit() = db.withTransaction {
+        val edit = requireNotNull(historyEdit()) { "No session edits to save." }
+        val current = snapshot()
+        require(SessionRevision.capture(current, edit.original.workout.id) == edit.original) { "The original session changed. Discard these edits and reopen it." }
+        val draft = edit.draft
+        require(draft.entries.all { it.workoutId == draft.workout.id } && draft.sets.all { set -> draft.entries.any { it.id == set.entryId } }) { "Edits must belong to this session." }
+        require(draft.workout.copy(title = edit.original.workout.title, notes = edit.original.workout.notes) == edit.original.workout) { "Session dates and completion state must not change." }
+        require(draft.workout.title.isNotBlank()) { "Enter a session title." }
+        require(draft.sets.any { it.completed }) { "Keep at least one completed set, or delete the session instead." }
+        draft.sets.filter { it.completed }.forEach { require(setError(it) == null) { setError(it).orEmpty() } }
+        val candidate = draft.overlay(current)
+        Backup(exercises = candidate.exercises, workouts = candidate.workouts, entries = candidate.entries, sets = candidate.sets).validate()
+        dao.updateWorkout(draft.workout)
+        dao.deleteWorkoutEntries(draft.workout.id)
+        dao.insertEntries(draft.entries)
+        dao.insertSets(draft.sets)
+        dao.clearHistoryDraft()
+    }
+
     suspend fun addSet(entryId: String) = db.withTransaction {
         val entry = requireNotNull(dao.entry(entryId))
         activeWorkout(entry.workoutId)
@@ -128,6 +175,7 @@ class TrainingRepository(private val db: LazarusDatabase) {
         val workout = requireNotNull(dao.workout(id)) { "This workout no longer exists." }
         require(workout.completedAt != null) { "Use Discard for an active workout." }
         dao.deleteWorkout(id) // Foreign keys cascade to this workout's entries and sets only.
+        if (historyEdit()?.original?.workout?.id == id) dao.clearHistoryDraft()
     }
 
     suspend fun setRest(id: String, deadline: Long?) = db.withTransaction {
@@ -141,6 +189,7 @@ class TrainingRepository(private val db: LazarusDatabase) {
         backup.validate()
         db.withTransaction {
             if (dao.initialized() == 0) dao.markInitialized(AppMetadata())
+            dao.clearHistoryDraft()
             dao.clearSets()
             dao.clearEntries()
             dao.clearWorkouts()

@@ -1,6 +1,6 @@
 # Training analytics and records
 
-Version 0.4.0 adds local training analytics without changing the Room schema or backup format. No tracking SDK, new service, or network request is involved in calculating these statistics.
+Version 0.4.0 added local training analytics without changing the Room schema or backup format. Version 0.5.0 adds [historical edit drafts](session-editing.md); analytics still use only committed sessions. No tracking SDK, new service, or network request is involved in calculating these statistics.
 
 ## Records during a workout
 
@@ -23,7 +23,7 @@ Every set row has its own previous result, including weight, reps, optional RIR,
 
 Working-set ordinals and warm-up ordinals are matched separately. Missing or unchecked previous rows display a dash instead of shifting later results up. Prefilling also preserves these gaps as blank rows. Later sessions never appear as the previous result when viewing an older workout.
 
-The benchmark card uses the highest estimated 1RM from finished sessions, with load and reps as tie-breakers. An active workout does not move that comparison target until it finishes. Tap the exercise name or benchmark to open its insights.
+The compact trophy reference uses the highest estimated 1RM from finished sessions, with load and reps as tie-breakers. An active workout does not move that comparison target until it finishes. Tap the exercise name or chevron to open its insights. Version 0.5.0 moves the previous-session date into the exercise header and removes repeated explanations from set rows.
 
 ## Overview and exercise pages
 

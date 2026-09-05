@@ -12,6 +12,7 @@ This repository is a native Android app. Use Kotlin, Jetpack Compose, Material 3
 - Workouts never depend on network or authentication. Optional cloud backup uses WorkOS public-client PKCE, a Cloudflare Worker, and Turso. No usage telemetry. Training analytics are calculated locally from Room.
 - WorkOS API keys and Turso tokens never belong in an APK, training export, or log. Encrypt refresh tokens and pending PKCE state with Android Keystore. Serialize refresh rotation.
 - Require explicit library/account association before upload. Account switching, sign-out, and restore must invalidate queued uploads. Imported owner IDs do not authorize cloud access.
+- Historical edits use a durable Room draft. Apply only after explicit Save, validating the entire replacement and checking that the original session has not changed. Never reopen a finished workout, start its timer, or emit PR feedback for a historical correction. Restore must clear edit drafts transactionally.
 - File exports and cloud snapshots contain private training data; cloud snapshots are not end-to-end encrypted. Never upload a user's library during a test without explicit consent.
 - Never clear an installed app's storage without checking that it is a disposable test installation. Run scripts/test-android.sh; UI tests require the separate .uitest.debug package and synthetic cloud configuration.
 
