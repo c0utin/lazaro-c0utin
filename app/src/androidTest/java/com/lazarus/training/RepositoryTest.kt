@@ -59,6 +59,17 @@ class RepositoryTest {
         repository.backup().validate()
     }
 
+    @Test fun createdExercisesKeepWeightedMusclesAndRequireAPrimary() = runBlocking {
+        val groups = listOf(MuscleContribution("lats", "primary", 1.0), MuscleContribution("biceps", "secondary", 0.5))
+        repository.addExercise("Chin-up", groups)
+        val created = repository.snapshot().exercises.single { it.name == "Chin-up" }
+        assertEquals("Lats", created.muscle)
+        assertEquals(groups, created.muscleGroups)
+        assertThrows(IllegalArgumentException::class.java) { runBlocking { repository.addExercise("Curl", listOf(MuscleContribution("biceps", "secondary", 0.5))) } }
+        assertThrows(IllegalArgumentException::class.java) { runBlocking { repository.addExercise("Row", listOf(MuscleContribution("lats", "primary", 0.75))) } }
+        Unit
+    }
+
     @Test fun draftsAndCompletedSetsSurviveDatabaseReopenWithoutStartingRest() = runBlocking {
         repository.seed()
         val id = repository.startWorkout()

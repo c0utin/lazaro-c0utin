@@ -33,6 +33,8 @@ The compact trophy reference uses the highest estimated 1RM from finished sessio
 - Weekly volume plots cover the selected 4 or 12 weeks. All-time plots use monthly totals across the full recorded history, including empty months.
 - The activity calendar always shows the last 28 days, explicitly labelled.
 - Muscle balance uses each exercise's saved contribution multipliers, including secondary muscles.
+- Progression shows each exercise's strength trend over the selected period: session-best estimated 1RM, or best reps when every set was at 0 kg. The rate is the least-squares slope over 30 days as a percentage of the period's average level. It needs at least two sessions spanning at least two weeks. Loaded exercises ignore 0 kg sets.
+- Muscle progression averages its exercises' rates, weighted by contribution multiplier × sessions. Tap a muscle to see its exercises. Bars diverge from a centre line only when some muscle regressed.
 - Exercise pages show all-time estimated 1RM, heaviest load, working-set count, last trained date, each session's best estimated 1RM, best weight by rep count, and session history.
 - Chart points can be inspected by tapping or using TalkBack's Previous point / Next point actions. Single-point and empty histories are supported. Metric cards switch to a single column at large font scales.
 

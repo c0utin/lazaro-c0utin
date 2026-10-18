@@ -97,7 +97,7 @@ class CloudManagerTest {
         loseNextAck = true
         try { manager.upload(null, null); fail("Expected lost acknowledgement") } catch (error: CloudFailure) { assertTrue(error.retryable) }
         assertNotNull(store.pending())
-        repository.addExercise("New exercise", "Chest")
+        repository.addExercise("New exercise", listOf(MuscleContribution("chest", "primary", 1.0)))
         manager.upload(null, null)
         assertEquals(uploads[0], uploads[1])
         assertNull(store.pending())

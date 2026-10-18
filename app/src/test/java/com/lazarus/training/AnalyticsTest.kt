@@ -102,4 +102,37 @@ class AnalyticsTest {
         assertEquals(600.0, days.last().volume, 0.0)
         assertEquals(0, days.dropLast(1).sumOf { it.sessions })
     }
+
+    @Test fun progressRateIsMonthlySlopeRelativeToAverageAndNeedsTwoWeeks() {
+        val day = 86_400_000L
+        assertEquals(10.0 / 105 * 100, progressRate(listOf(PlotValue(0, 100.0), PlotValue(30 * day, 110.0)))!!, 1e-9)
+        assertEquals(-10.0 / 105 * 100, progressRate(listOf(PlotValue(0, 110.0), PlotValue(30 * day, 100.0)))!!, 1e-9)
+        assertNull(progressRate(listOf(PlotValue(0, 100.0), PlotValue(13 * day, 120.0))))
+        assertNull(progressRate(listOf(PlotValue(0, 100.0))))
+    }
+    @Test fun progressionUsesSelectedSessionsAndBodyweightReps() {
+        val day = 86_400_000L
+        val workouts = listOf(Workout("a", "W", 0, 1), Workout("b", "W", 30 * day, 30 * day + 1), Workout("c", "W", 60 * day, 60 * day + 1))
+        val bench = Exercise("bench", "Bench", "Chest", listOf(MuscleContribution("chest", "primary", 1.0), MuscleContribution("triceps", "secondary", 0.5)))
+        val dip = Exercise("dip", "Dip", "Triceps", listOf(MuscleContribution("triceps", "primary", 1.0), MuscleContribution("chest", "secondary", 0.5)))
+        val entries = workouts.flatMap { listOf(WorkoutExercise("${it.id}-bench", it.id, "bench", 0), WorkoutExercise("${it.id}-dip", it.id, "dip", 1)) }
+        val sets = listOf(
+            // Bench e1RM 100 → 110 between a and b; the 0 kg set is ignored for a loaded exercise. c is outside the selection.
+            WorkoutSet("a1", "a-bench", 0, "100", "1", completed = true), WorkoutSet("a2", "a-bench", 1, "0", "30", completed = true),
+            WorkoutSet("b1", "b-bench", 0, "110", "1", completed = true), WorkoutSet("c1", "c-bench", 0, "50", "1", completed = true),
+            WorkoutSet("da", "a-dip", 0, "0", "10", completed = true), WorkoutSet("db", "b-dip", 0, "0", "12", completed = true),
+        )
+        val progress = TrainingData(listOf(bench, dip), workouts, entries, sets).exerciseProgress(setOf("a", "b"))
+        val benchRate = 10.0 / 105 * 100
+        val dipRate = 2.0 / 11 * 100
+        assertEquals(listOf("dip", "bench"), progress.map { it.exercise.id })
+        assertEquals(listOf(100.0, 110.0), progress[1].points.map { it.value })
+        assertTrue(progress[0].bodyweight)
+        assertEquals(dipRate, progress[0].ratePerMonth!!, 1e-9)
+        val muscles = muscleProgress(progress).associateBy { it.muscle }
+        // Two sessions each; primary weight 1.0, secondary 0.5.
+        assertEquals((benchRate * 2 + dipRate * 1) / 3, muscles.getValue("chest").ratePerMonth, 1e-9)
+        assertEquals((dipRate * 2 + benchRate * 1) / 3, muscles.getValue("triceps").ratePerMonth, 1e-9)
+        assertEquals(listOf("bench", "dip"), muscles.getValue("chest").exercises.map { it.exercise.id })
+    }
 }

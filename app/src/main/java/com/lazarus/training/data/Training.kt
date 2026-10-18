@@ -27,6 +27,10 @@ val muscleLabels = linkedMapOf(
 )
 val muscleGroups = muscleLabels.values.toList()
 
+/** Contributions are either primary at 1× or secondary at 0.5×, matching the legacy Convex data. */
+fun MuscleContribution.isValid() = muscleGroup in muscleLabels &&
+    ((priority == "primary" && volumeMultiplier == 1.0) || (priority == "secondary" && volumeMultiplier == 0.5))
+
 fun Exercise.contributions(): List<MuscleContribution> = this.muscleGroups.ifEmpty {
     listOf(MuscleContribution(muscleLabels.entries.first { it.value == muscle }.key, "primary", 1.0))
 }

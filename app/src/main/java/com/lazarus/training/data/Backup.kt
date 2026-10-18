@@ -37,10 +37,7 @@ data class Backup(
         require(exercises.all { exercise ->
             validDate(exercise.createdAt) && validDate(exercise.updatedAt) && exercise.muscleGroups.size <= 32 &&
                 exercise.muscleGroups.map { it.muscleGroup }.distinct().size == exercise.muscleGroups.size &&
-                exercise.muscleGroups.all {
-                    it.muscleGroup in muscleLabels &&
-                        ((it.priority == "primary" && it.volumeMultiplier == 1.0) || (it.priority == "secondary" && it.volumeMultiplier == 0.5))
-                }
+                exercise.muscleGroups.all { it.isValid() }
         }) { "Backup contains invalid muscle contributions or exercise dates." }
         require(entries.all { validDate(it.createdAt) } && sets.all { validDate(it.createdAt) }) { "Backup contains invalid creation dates." }
         fun checkSource(source: String?, id: String) {

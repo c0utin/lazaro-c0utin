@@ -3,25 +3,26 @@ package com.lazarus.training.ui
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ExposedDropdownMenuBox
-import androidx.compose.material3.ExposedDropdownMenuDefaults
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ListItem
-import androidx.compose.material3.ExposedDropdownMenuAnchorType
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -31,15 +32,18 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
 import com.lazarus.training.data.Exercise
-import com.lazarus.training.data.muscleGroups
+import com.lazarus.training.data.MuscleContribution
+import com.lazarus.training.data.muscleLabels
 import com.lazarus.training.data.muscleSummary
 
 @Composable
 fun LibraryScreen(
     exercises: List<Exercise>,
-    onCreate: (String, String) -> Unit,
+    onCreate: (String, List<MuscleContribution>) -> Unit,
     selected: Set<String> = emptySet(),
     onDetails: ((Exercise) -> Unit)? = null,
     onPick: ((Exercise) -> Unit)? = null,
@@ -77,36 +81,63 @@ fun LibraryScreen(
     }
     if (creating) CreateExerciseDialog(
         onDismiss = { creating = false },
-        onCreate = { name, muscle -> onCreate(name, muscle); creating = false },
+        onCreate = { name, groups -> onCreate(name, groups); creating = false },
         existingNames = exercises.map { it.name },
     )
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun CreateExerciseDialog(onDismiss: () -> Unit, onCreate: (String, String) -> Unit, existingNames: List<String>) {
+private fun CreateExerciseDialog(onDismiss: () -> Unit, onCreate: (String, List<MuscleContribution>) -> Unit, existingNames: List<String>) {
     var name by rememberSaveable { mutableStateOf("") }
-    var muscle by rememberSaveable { mutableStateOf(muscleGroups.first()) }
-    var expanded by rememberSaveable { mutableStateOf(false) }
+    // Muscle key -> multiplier. Tapping cycles off -> 1× -> ½× -> off.
+    var weights by rememberSaveable { mutableStateOf(mapOf<String, Double>()) }
     val duplicate = existingNames.any { it.equals(name.trim(), true) }
+    val hasPrimary = weights.containsValue(1.0)
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("Create exercise") },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 OutlinedTextField(name, { if (it.length <= 100) name = it }, label = { Text("Exercise name") }, singleLine = true,
                     isError = duplicate, supportingText = { if (duplicate) Text("This exercise already exists.") })
-                ExposedDropdownMenuBox(expanded, { expanded = it }) {
-                    OutlinedTextField(muscle, {}, readOnly = true, label = { Text("Primary muscle") },
-                        trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded) },
-                        modifier = Modifier.menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable))
-                    ExposedDropdownMenu(expanded, { expanded = false }) {
-                        muscleGroups.forEach { group -> DropdownMenuItem(text = { Text(group) }, onClick = { muscle = group; expanded = false }) }
+                Text("Muscles", style = MaterialTheme.typography.titleSmall)
+                Text("Tap to cycle: 1× primary, ½× secondary, off. Muscle volume counts each set by these weights.",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    muscleLabels.forEach { (key, label) ->
+                        val weight = weights[key]
+                        FilterChip(
+                            selected = weight != null,
+                            onClick = {
+                                weights = when (weight) {
+                                    null -> weights + (key to 1.0)
+                                    1.0 -> weights + (key to 0.5)
+                                    else -> weights - key
+                                }
+                            },
+                            label = { Text(if (weight == null) label else "$label · ${if (weight == 1.0) "1×" else "½×"}") },
+                            colors = FilterChipDefaults.filterChipColors(
+                                selectedContainerColor = if (weight == 0.5) MaterialTheme.colorScheme.tertiaryContainer else MaterialTheme.colorScheme.primaryContainer,
+                                selectedLabelColor = if (weight == 0.5) MaterialTheme.colorScheme.onTertiaryContainer else MaterialTheme.colorScheme.onPrimaryContainer,
+                            ),
+                            modifier = Modifier.semantics {
+                                stateDescription = when (weight) { null -> "Not targeted"; 1.0 -> "Primary, 1×"; else -> "Secondary, ½×" }
+                            },
+                        )
                     }
                 }
+                if (!hasPrimary) Text("Choose at least one 1× muscle.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         },
-        confirmButton = { TextButton(onClick = { onCreate(name.trim(), muscle) }, enabled = name.isNotBlank() && !duplicate) { Text("Create") } },
+        confirmButton = {
+            TextButton(onClick = {
+                val groups = muscleLabels.keys.mapNotNull { key ->
+                    weights[key]?.let { MuscleContribution(key, if (it == 1.0) "primary" else "secondary", it) }
+                }.sortedByDescending { it.volumeMultiplier }
+                onCreate(name.trim(), groups)
+            }, enabled = name.isNotBlank() && !duplicate && hasPrimary) { Text("Create") }
+        },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
     )
 }

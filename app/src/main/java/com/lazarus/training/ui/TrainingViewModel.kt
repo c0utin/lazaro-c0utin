@@ -8,6 +8,7 @@ import androidx.lifecycle.viewModelScope
 import com.lazarus.training.LazarusApplication
 import com.lazarus.training.data.Backup
 import com.lazarus.training.data.BackupCodec
+import com.lazarus.training.data.MuscleContribution
 import com.lazarus.training.data.SetField
 import com.lazarus.training.data.TrainingData
 import com.lazarus.training.data.WorkoutSet
@@ -79,7 +80,7 @@ class TrainingViewModel(application: Application, private val savedState: SavedS
     fun openWorkout(id: String) { savedState["workoutId"] = id }
     fun closeWorkout() { savedState["workoutId"] = null }
     fun startWorkout() = submit { openWorkout(repository.startWorkout()) }
-    fun createExercise(name: String, muscle: String) = submit { repository.addExercise(name, muscle) }
+    fun createExercise(name: String, groups: List<MuscleContribution>) = submit { repository.addExercise(name, groups) }
     fun beginHistoryEdit(id: String) = submit {
         dismissRecord()
         val edit = repository.beginHistoryEdit(id)

@@ -5,7 +5,7 @@ A native, local-first Android training log. Kotlin, Jetpack Compose, Material 3,
 ## Features
 
 - Start and resume a workout. One active workout at a time.
-- A bundled library of 26 exercises, offline search, and custom exercises.
+- A bundled library of 26 exercises, offline search, and custom exercises with several target muscles at 1× (primary) or ½× (secondary).
 - Log kg, reps, optional reps in reserve, and warm-up sets. Use 0 kg for bodyweight exercises.
 - Every field edit goes into Room, including unfinished input. Complete a set only after its values pass validation.
 - Live session clock, derived from the saved workout start. It keeps elapsed time across app restarts and screen locking.
@@ -15,7 +15,7 @@ A native, local-first Android training log. Kotlin, Jetpack Compose, Material 3,
 - Remove exercises from an active session, with confirmation. The exercise library is untouched.
 - Edit completed sessions without reopening them: sets, warm-ups, exercise lists, title, and notes. Edits persist in a Room draft until Save or Discard. See [session editing](docs/session-editing.md).
 - In-app PR banners and haptics, per-set previous-session comparisons, and an all-time benchmark on each workout exercise.
-- A training overview with period filters, activity calendar, volume charts, and muscle balance. Exercise detail pages show estimated 1RM trends, best sets by reps, and session history. All calculations run locally. See [analytics rules](docs/training-analytics.md).
+- A training overview with period filters, activity calendar, volume charts, muscle balance, and strength progression per muscle or exercise. Exercise detail pages show estimated 1RM trends, best sets by reps, and session history. All calculations run locally. See [analytics rules](docs/training-analytics.md).
 - Manual, versioned JSON backup and restore through Android's Storage Access Framework. Reads backup versions 1 and 2; new exports use version 2.
 - Local Convex snapshot converter, preserved muscle contributions, weighted muscle volume, and imported workout notes. See [migration instructions](docs/convex-migration.md).
 - Optional WorkOS sign-in and private cloud snapshots, with account association, background retries, per-device history, and verified restore. See [cloud setup](docs/cloud-backup.md).

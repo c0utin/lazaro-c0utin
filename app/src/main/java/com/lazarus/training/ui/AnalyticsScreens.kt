@@ -32,6 +32,9 @@ import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
 import com.lazarus.training.data.*
 import java.time.Instant
@@ -69,6 +72,7 @@ fun AnalyticsHome(data: TrainingData, vm: TrainingViewModel, ready: Boolean, onE
         completed.forEach { w -> muscleVolume(data, w.id).forEach { (name, value) -> totals[name] = (totals[name] ?: 0.0) + value } }
         totals.entries.sortedByDescending { it.value }
     }
+    val progress = remember(data, ids) { data.exerciseProgress(ids) }
     LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
         item {
             Button(onClick = { data.active?.let { vm.openWorkout(it.id) } ?: vm.startWorkout() }, enabled = ready,
@@ -130,24 +134,120 @@ fun AnalyticsHome(data: TrainingData, vm: TrainingViewModel, ready: Boolean, onE
                 }
             }
         }
-        item { SectionHeading("Exercises") }
-        val trained = completed.flatMap { data.entriesFor(it.id) }.map { it.exerciseId }.distinct()
-        items(trained.take(6), key = { "exercise-$it" }) { id ->
-            data.exercises.find { it.id == id }?.let { exercise ->
-                Surface(onClick = { onExercise(id) }, shape = RoundedCornerShape(18.dp), color = MaterialTheme.colorScheme.surfaceContainerLow) {
-                    Row(Modifier.fillMaxWidth().padding(18.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f)) {
-                            Text(exercise.name, style = MaterialTheme.typography.titleMedium)
-                            Text(exercise.muscleSummary(), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
-                        }
-                        Icon(Icons.AutoMirrored.Rounded.ArrowForward, "View exercise")
-                    }
-                }
-            }
-        }
+        item { ProgressionCard(progress, onExercise) }
         item { SectionHeading("Recent sessions") }
         items(completed.take(3), key = { it.id }) { WorkoutCard(it, data) { vm.openWorkout(it.id) } }
         item { AnalyticsHelp() }
+    }
+}
+
+private fun rate(value: Double) = "${if (value > 0) "+" else ""}${number(value)}%"
+
+@Composable
+private fun rateColor(value: Double?) = when {
+    value == null || abs(value) < 0.5 -> MaterialTheme.colorScheme.onSurfaceVariant
+    value > 0 -> MaterialTheme.colorScheme.primary
+    else -> MaterialTheme.colorScheme.error
+}
+
+/** Strength progression per muscle (diverging bars) or per exercise (sparklines), over the selected period. */
+@Composable
+fun ProgressionCard(progress: List<ExerciseProgress>, onExercise: (String) -> Unit) {
+    var byMuscle by rememberSaveable { mutableStateOf(true) }
+    var showAll by rememberSaveable { mutableStateOf(false) }
+    var expanded by rememberSaveable { mutableStateOf<String?>(null) }
+    val muscles = remember(progress) { muscleProgress(progress) }
+    AnalyticsCard("Progression", "Strength trend · % per month") {
+        SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+            listOf(true to "Muscles", false to "Exercises").forEachIndexed { index, (muscleMode, label) ->
+                SegmentedButton(selected = byMuscle == muscleMode, onClick = { byMuscle = muscleMode; showAll = false },
+                    shape = SegmentedButtonDefaults.itemShape(index, 2)) { Text(label) }
+            }
+        }
+        if (progress.isEmpty()) { Text("No completed sessions in this period.", color = MaterialTheme.colorScheme.onSurfaceVariant); return@AnalyticsCard }
+        val pending = progress.count { it.ratePerMonth == null }
+        if (byMuscle) {
+            if (muscles.isEmpty()) Text("Trends appear once an exercise has 2+ sessions spanning 2+ weeks.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            val scale = muscles.maxOfOrNull { abs(it.ratePerMonth) }?.coerceAtLeast(1.0) ?: 1.0
+            // Bars grow from a centre line only when something regressed; otherwise they use the full width.
+            val diverging = muscles.any { it.ratePerMonth < 0 }
+            muscles.take(if (showAll) muscles.size else 6).forEach { muscle ->
+                val open = expanded == muscle.muscle
+                MuscleRateRow(muscle, scale, diverging, open) { expanded = if (open) null else muscle.muscle }
+                if (open) muscle.exercises.forEach { ExerciseRateRow(it, indent = true) { onExercise(it.exercise.id) } }
+            }
+            if (muscles.size > 6) TextButton(onClick = { showAll = !showAll }, modifier = Modifier.fillMaxWidth()) {
+                Text(if (showAll) "Show fewer" else "Show all ${muscles.size} muscles")
+            }
+        } else {
+            progress.take(if (showAll) progress.size else 6).forEach { ExerciseRateRow(it) { onExercise(it.exercise.id) } }
+            if (progress.size > 6) TextButton(onClick = { showAll = !showAll }, modifier = Modifier.fillMaxWidth()) {
+                Text(if (showAll) "Show fewer" else "Show all ${progress.size} exercises")
+            }
+        }
+        if (pending > 0) Text("${quantity(pending, "exercise")} without a trend yet: needs 2+ sessions spanning 2+ weeks.",
+            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+@Composable
+private fun MuscleRateRow(muscle: MuscleProgress, scale: Double, diverging: Boolean, open: Boolean, onClick: () -> Unit) {
+    val color = rateColor(muscle.ratePerMonth)
+    val track = MaterialTheme.colorScheme.outlineVariant
+    val label = muscleLabels[muscle.muscle] ?: muscle.muscle
+    Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(RoundedCornerShape(10.dp)).clickable(onClick = onClick)
+        .semantics(mergeDescendants = true) {
+            contentDescription = "$label, ${rate(muscle.ratePerMonth)} per month, from ${quantity(muscle.exercises.size, "exercise")}"
+            stateDescription = if (open) "Expanded" else "Collapsed"
+        }, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Text(label, Modifier.weight(0.9f), style = MaterialTheme.typography.bodyMedium, maxLines = 1)
+        Canvas(Modifier.weight(1.4f).height(14.dp)) {
+            val center = if (diverging) size.width / 2 else 0f
+            drawLine(track, Offset(center, 0f), Offset(center, size.height), 1.dp.toPx())
+            val length = (abs(muscle.ratePerMonth) / scale).toFloat() * (size.width - center - 2.dp.toPx())
+            val left = if (muscle.ratePerMonth >= 0) center else center - length
+            drawRoundRect(color, Offset(left, size.height * 0.2f), androidx.compose.ui.geometry.Size(length.coerceAtLeast(2.dp.toPx()), size.height * 0.6f),
+                androidx.compose.ui.geometry.CornerRadius(3.dp.toPx()))
+        }
+        Text(rate(muscle.ratePerMonth), Modifier.widthIn(min = 52.dp), style = MaterialTheme.typography.labelLarge, color = color, textAlign = TextAlign.End)
+    }
+}
+
+@Composable
+private fun ExerciseRateRow(progress: ExerciseProgress, indent: Boolean = false, onClick: () -> Unit) {
+    val value = progress.ratePerMonth
+    val color = rateColor(value)
+    Row(Modifier.fillMaxWidth().heightIn(min = 52.dp).clip(RoundedCornerShape(10.dp)).clickable(onClick = onClick)
+        .padding(start = if (indent) 16.dp else 0.dp).semantics(mergeDescendants = true) {
+            contentDescription = "${progress.exercise.name}, ${value?.let { "${rate(it)} per month" } ?: "not enough history for a trend"}"
+        }, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Column(Modifier.weight(1f)) {
+            Text(progress.exercise.name, style = if (indent) MaterialTheme.typography.bodyMedium else MaterialTheme.typography.titleSmall, maxLines = 1)
+            val latest = progress.points.lastOrNull()?.value
+            Text(when {
+                latest == null -> "No loaded sets"
+                progress.bodyweight -> "${latest.toInt()} reps best"
+                else -> "${number(latest)} kg e1RM"
+            }, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        Sparkline(progress.points.map { it.value }, color, Modifier.width(72.dp).height(26.dp))
+        Text(value?.let(::rate) ?: "—", Modifier.widthIn(min = 52.dp), style = MaterialTheme.typography.labelLarge, color = color, textAlign = TextAlign.End)
+    }
+}
+
+@Composable
+private fun Sparkline(values: List<Double>, color: Color, modifier: Modifier) {
+    Canvas(modifier) {
+        if (values.isEmpty()) return@Canvas
+        val low = values.min()
+        val span = (values.max() - low).takeIf { it > 0 } ?: 1.0
+        val inset = 3.dp.toPx()
+        val points = values.mapIndexed { i, v ->
+            Offset(if (values.size == 1) size.width / 2 else inset + i * (size.width - inset * 2) / values.lastIndex,
+                if (values.size == 1 || values.max() == low) size.height / 2 else inset + ((values.max() - v) / span).toFloat() * (size.height - inset * 2))
+        }
+        if (points.size > 1) drawPath(Path().apply { moveTo(points[0].x, points[0].y); points.drop(1).forEach { lineTo(it.x, it.y) } }, color, style = Stroke(1.75.dp.toPx()))
+        drawCircle(color, 2.5.dp.toPx(), points.last())
     }
 }
 

@@ -84,3 +84,49 @@ fun TrainingData.activity(days: Int, today: LocalDate = LocalDate.now(), zone: Z
         DayActivity(date, sessions.size, sessions.sumOf { tonnage(workoutSets(it.id)) })
     }
 }
+
+/**
+ * Strength trend for one exercise: session-best estimated 1RM, or best reps when every set is bodyweight.
+ * [ratePerMonth] is the least-squares slope over 30 days as a percentage of the average level, or null
+ * when fewer than two sessions span at least two weeks.
+ */
+data class ExerciseProgress(val exercise: Exercise, val points: List<PlotValue>, val bodyweight: Boolean) {
+    val ratePerMonth: Double? = progressRate(points)
+}
+data class PlotValue(val time: Long, val value: Double)
+data class MuscleProgress(val muscle: String, val ratePerMonth: Double, val exercises: List<ExerciseProgress>)
+
+private const val DAY_MS = 86_400_000.0
+
+fun progressRate(points: List<PlotValue>): Double? {
+    if (points.size < 2 || points.last().time - points.first().time < 14 * DAY_MS) return null
+    val xs = points.map { (it.time - points.first().time) / DAY_MS }
+    val ys = points.map { it.value }
+    val meanX = xs.average()
+    val meanY = ys.average()
+    if (meanY <= 0) return null
+    val slope = xs.indices.sumOf { (xs[it] - meanX) * (ys[it] - meanY) } / xs.sumOf { (it - meanX) * (it - meanX) }
+    return slope * 30 / meanY * 100
+}
+
+/** Progress per exercise trained in [workoutIds], fastest-improving first; unrated exercises last. */
+fun TrainingData.exerciseProgress(workoutIds: Set<String>): List<ExerciseProgress> = exercises.mapNotNull { exercise ->
+    val results = exerciseResults(exercise.id).filter { it.workout.id in workoutIds }
+    if (results.isEmpty()) return@mapNotNull null
+    val bodyweight = results.all { it.set.load == 0.0 }
+    val points = results.filter { bodyweight || it.set.load > 0 }.groupBy { it.workout.id }.values
+        .map { session -> PlotValue(session.first().workout.startedAt, session.maxOf { if (bodyweight) it.set.repCount.toDouble() else it.set.e1rm }) }
+        .sortedBy { it.time }
+    ExerciseProgress(exercise, points, bodyweight)
+}.sortedWith(compareBy<ExerciseProgress> { it.ratePerMonth == null }.thenByDescending { it.ratePerMonth ?: 0.0 }.thenBy { it.exercise.name })
+
+/** Each muscle's rate averages its exercises' rates, weighted by contribution multiplier × sessions. */
+fun muscleProgress(progress: List<ExerciseProgress>): List<MuscleProgress> {
+    val rated = progress.filter { it.ratePerMonth != null }
+    val byMuscle = rated.flatMap { p -> p.exercise.contributions().map { it.muscleGroup to (p to it.volumeMultiplier) } }.groupBy({ it.first }, { it.second })
+    return byMuscle.map { (muscle, items) ->
+        val weight = items.sumOf { (p, multiplier) -> multiplier * p.points.size }
+        val rate = items.sumOf { (p, multiplier) -> p.ratePerMonth!! * multiplier * p.points.size } / weight
+        MuscleProgress(muscle, rate, items.sortedWith(compareByDescending<Pair<ExerciseProgress, Double>> { it.second }.thenByDescending { it.first.ratePerMonth }).map { it.first })
+    }.sortedByDescending { it.ratePerMonth }
+}

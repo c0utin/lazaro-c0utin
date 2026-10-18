@@ -27,13 +27,14 @@ class TrainingRepository(private val db: LazarusDatabase) {
         }
     }
 
-    suspend fun addExercise(name: String, muscle: String) = db.withTransaction {
+    suspend fun addExercise(name: String, groups: List<MuscleContribution>) = db.withTransaction {
         val clean = name.trim()
         require(clean.length in 1..100) { "Use an exercise name between 1 and 100 characters." }
-        require(muscle in muscleGroups) { "Choose a muscle group." }
+        require(groups.all { it.isValid() } && groups.map { it.muscleGroup }.distinct().size == groups.size) { "Invalid muscle contributions." }
+        val primary = requireNotNull(groups.firstOrNull { it.priority == "primary" }) { "Choose at least one primary muscle." }
         require(dao.exercises().none { it.name.equals(clean, ignoreCase = true) }) { "An exercise with that name already exists." }
         val now = System.currentTimeMillis()
-        dao.insertExercises(listOf(Exercise(newId(), clean, muscle, createdAt = now, updatedAt = now)))
+        dao.insertExercises(listOf(Exercise(newId(), clean, muscleLabels.getValue(primary.muscleGroup), groups, createdAt = now, updatedAt = now)))
     }
 
     private suspend fun activeWorkout(id: String): Workout {
