@@ -81,16 +81,6 @@ class AnalyticsTest {
         assertEquals(28, TrainingData().activity(28).size)
         assertEquals(0, TrainingData().activity(28).sumOf { it.sessions })
     }
-    @Test fun allTimeMonthlyActivityPreservesEmptyMonthsAndOldHistory() {
-        val zone = ZoneId.of("UTC")
-        val today = LocalDate.of(2026, 9, 5)
-        val timestamp = LocalDate.of(2026, 6, 1).atStartOfDay(zone).toInstant().toEpochMilli()
-        val source = data(previous).copy(workouts = listOf(old.copy(startedAt = timestamp, completedAt = timestamp + 1000)))
-        val months = source.monthlyActivity(today, zone)
-        assertEquals(4, months.size)
-        assertEquals(listOf(1, 0, 0, 0), months.map { it.sessions })
-        assertEquals(600.0, months.sumOf { it.volume }, 0.0)
-    }
     @Test fun activityUsesLocalDatesAndExcludesActiveSessions() {
         val zone = ZoneId.of("America/Sao_Paulo")
         val date = LocalDate.of(2026, 9, 5)
@@ -103,36 +93,63 @@ class AnalyticsTest {
         assertEquals(0, days.dropLast(1).sumOf { it.sessions })
     }
 
-    @Test fun progressRateIsMonthlySlopeRelativeToAverageAndNeedsTwoWeeks() {
-        val day = 86_400_000L
-        assertEquals(10.0 / 105 * 100, progressRate(listOf(PlotValue(0, 100.0), PlotValue(30 * day, 110.0)))!!, 1e-9)
-        assertEquals(-10.0 / 105 * 100, progressRate(listOf(PlotValue(0, 110.0), PlotValue(30 * day, 100.0)))!!, 1e-9)
-        assertNull(progressRate(listOf(PlotValue(0, 100.0), PlotValue(13 * day, 120.0))))
-        assertNull(progressRate(listOf(PlotValue(0, 100.0))))
-    }
-    @Test fun progressionUsesSelectedSessionsAndBodyweightReps() {
-        val day = 86_400_000L
-        val workouts = listOf(Workout("a", "W", 0, 1), Workout("b", "W", 30 * day, 30 * day + 1), Workout("c", "W", 60 * day, 60 * day + 1))
+    @Test fun muscleFrequencyUsesLocalDaysWeightsAndHistoryBeforeTheWindow() {
+        val zone = ZoneId.of("America/Sao_Paulo")
+        val end = LocalDate.of(2026, 11, 20)
+        fun at(date: LocalDate, hour: Int) = date.atTime(hour, 30).atZone(zone).toInstant().toEpochMilli()
         val bench = Exercise("bench", "Bench", "Chest", listOf(MuscleContribution("chest", "primary", 1.0), MuscleContribution("triceps", "secondary", 0.5)))
-        val dip = Exercise("dip", "Dip", "Triceps", listOf(MuscleContribution("triceps", "primary", 1.0), MuscleContribution("chest", "secondary", 0.5)))
-        val entries = workouts.flatMap { listOf(WorkoutExercise("${it.id}-bench", it.id, "bench", 0), WorkoutExercise("${it.id}-dip", it.id, "dip", 1)) }
-        val sets = listOf(
-            // Bench e1RM 100 → 110 between a and b; the 0 kg set is ignored for a loaded exercise. c is outside the selection.
-            WorkoutSet("a1", "a-bench", 0, "100", "1", completed = true), WorkoutSet("a2", "a-bench", 1, "0", "30", completed = true),
-            WorkoutSet("b1", "b-bench", 0, "110", "1", completed = true), WorkoutSet("c1", "c-bench", 0, "50", "1", completed = true),
-            WorkoutSet("da", "a-dip", 0, "0", "10", completed = true), WorkoutSet("db", "b-dip", 0, "0", "12", completed = true),
+        val curl = Exercise("curl", "Curl", "Biceps")
+        val workouts = listOf(
+            Workout("late", "W", at(end.minusDays(2), 23), at(end.minusDays(2), 23) + 1), // already the next day in UTC
+            Workout("before", "W", at(end.minusDays(10), 10), at(end.minusDays(10), 11)),
+            Workout("after", "W", at(end.plusDays(1), 10), at(end.plusDays(1), 11)),
+            Workout("active", "W", at(end, 10)),
         )
-        val progress = TrainingData(listOf(bench, dip), workouts, entries, sets).exerciseProgress(setOf("a", "b"))
-        val benchRate = 10.0 / 105 * 100
-        val dipRate = 2.0 / 11 * 100
-        assertEquals(listOf("dip", "bench"), progress.map { it.exercise.id })
-        assertEquals(listOf(100.0, 110.0), progress[1].points.map { it.value })
-        assertTrue(progress[0].bodyweight)
-        assertEquals(dipRate, progress[0].ratePerMonth!!, 1e-9)
-        val muscles = muscleProgress(progress).associateBy { it.muscle }
-        // Two sessions each; primary weight 1.0, secondary 0.5.
-        assertEquals((benchRate * 2 + dipRate * 1) / 3, muscles.getValue("chest").ratePerMonth, 1e-9)
-        assertEquals((dipRate * 2 + benchRate * 1) / 3, muscles.getValue("triceps").ratePerMonth, 1e-9)
-        assertEquals(listOf("bench", "dip"), muscles.getValue("chest").exercises.map { it.exercise.id })
+        val entries = listOf(WorkoutExercise("l", "late", "bench", 0), WorkoutExercise("b", "before", "curl", 0),
+            WorkoutExercise("a", "after", "curl", 0), WorkoutExercise("x", "active", "bench", 0))
+        val sets = listOf(
+            WorkoutSet("l1", "l", 0, "60", "10", completed = true), WorkoutSet("l2", "l", 1, "60", "10", completed = true),
+            WorkoutSet("l3", "l", 2, "60", "10", completed = true), WorkoutSet("lw", "l", 3, "20", "10", warmup = true, completed = true),
+            WorkoutSet("lu", "l", 4, "60", "10"), WorkoutSet("b1", "b", 0, "10", "10", completed = true),
+            WorkoutSet("a1", "a", 0, "10", "10", completed = true), WorkoutSet("x1", "x", 0, "60", "10", completed = true),
+        )
+        val window = DateWindow(end.minusDays(6), end)
+        val result = TrainingData(listOf(bench, curl), workouts, entries, sets).muscleFrequency(window, zone).associateBy { it.muscle }
+        assertEquals(setOf("chest", "triceps", "biceps"), result.keys)
+        assertEquals(listOf(0.0, 0.0, 0.0, 0.0, 3.0, 0.0, 0.0), result.getValue("chest").daily)
+        assertEquals(1.5, result.getValue("triceps").sets, 0.0)
+        assertEquals(1, result.getValue("triceps").daysTrained)
+        assertEquals(end.minusDays(2), result.getValue("chest").lastTrained)
+        // Trained only before the window: listed with zero sets; the session after the window is ignored.
+        assertEquals(0.0, result.getValue("biceps").sets, 0.0)
+        assertEquals(end.minusDays(10), result.getValue("biceps").lastTrained)
+    }
+    @Test fun weeklyProgressGroupsByMondayWeeksAcrossSessions() {
+        val zone = ZoneId.of("UTC")
+        fun at(date: LocalDate) = date.atTime(12, 0).atZone(zone).toInstant().toEpochMilli()
+        val sunday = LocalDate.of(2026, 11, 8)
+        val bench = Exercise("bench", "Bench", "Chest")
+        val dip = Exercise("dip", "Dip", "Triceps")
+        val days = listOf(sunday.minusDays(14), sunday, sunday.plusDays(1), sunday.plusDays(3))
+        val workouts = days.mapIndexed { i, d -> Workout("w$i", "W", at(d), at(d) + 1) }
+        val entries = workouts.map { WorkoutExercise("${it.id}-bench", it.id, "bench", 0) } + WorkoutExercise("w1-dip", "w1", "dip", 1) + WorkoutExercise("w3-dip", "w3", "dip", 1)
+        val sets = listOf(
+            WorkoutSet("old", "w0-bench", 0, "100", "10", completed = true), // outside the window
+            WorkoutSet("sun", "w1-bench", 0, "60", "10", completed = true), // e1RM 80, week of 2 Nov
+            WorkoutSet("mon", "w2-bench", 0, "70", "1", completed = true), // e1RM 70: heavier load but not the week's best
+            WorkoutSet("wed", "w3-bench", 0, "65", "10", completed = true), // e1RM 86.67, same week as Monday
+            WorkoutSet("d1", "w1-dip", 0, "0", "8", completed = true), WorkoutSet("d2", "w3-dip", 0, "0", "11", completed = true),
+        )
+        val window = DateWindow(sunday.minusDays(6), sunday.plusDays(3))
+        val progress = TrainingData(listOf(bench, dip), workouts, entries, sets).weeklyProgress(window, zone)
+        assertEquals(listOf("bench", "dip"), progress.map { it.exercise.id })
+        val benchWeeks = progress[0].weeks
+        assertEquals(listOf(LocalDate.of(2026, 11, 2), LocalDate.of(2026, 11, 9)), benchWeeks.map { it.weekStart })
+        assertEquals(listOf("sun", "wed"), benchWeeks.map { it.best.set.id })
+        assertEquals(listOf(1, 2), benchWeeks.map { it.sets })
+        assertEquals((65 * (1 + 10 / 30.0) - 80) / 80 * 100, progress[0].change!!, 1e-9)
+        assertTrue(progress[1].bodyweight)
+        assertEquals(listOf(8.0, 11.0), progress[1].weeks.map { it.value })
+        assertEquals(37.5, progress[1].lastChange!!, 1e-9)
     }
 }

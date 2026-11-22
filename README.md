@@ -15,7 +15,7 @@ A native, local-first Android training log. Kotlin, Jetpack Compose, Material 3,
 - Remove exercises from an active session, with confirmation. The exercise library is untouched.
 - Edit completed sessions without reopening them: sets, warm-ups, exercise lists, title, and notes. Edits persist in a Room draft until Save or Discard. See [session editing](docs/session-editing.md).
 - In-app PR banners and haptics, per-set previous-session comparisons, and an all-time benchmark on each workout exercise.
-- A training overview with period filters, activity calendar, volume charts, muscle balance, and strength progression per muscle or exercise. Exercise detail pages show estimated 1RM trends, best sets by reps, and session history. All calculations run locally. See [analytics rules](docs/training-analytics.md).
+- An overview of how often and how much each muscle was trained, by day or week, for the last 7, 14, 30, or 90 days or any date range. A Progress tab shows week-by-week strength per exercise, filterable by period and muscle. Exercise detail pages show estimated 1RM trends, best sets by reps, and session history. All calculations run locally. See [analytics rules](docs/training-analytics.md).
 - Manual, versioned JSON backup and restore through Android's Storage Access Framework. Reads backup versions 1 and 2; new exports use version 2.
 - Local Convex snapshot converter, preserved muscle contributions, weighted muscle volume, and imported workout notes. See [migration instructions](docs/convex-migration.md).
 - Optional WorkOS sign-in and private cloud snapshots, with account association, background retries, per-device history, and verified restore. See [cloud setup](docs/cloud-backup.md).

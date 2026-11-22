@@ -40,7 +40,17 @@ import com.lazarus.training.data.*
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
+import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
+import java.time.format.TextStyle
+import java.time.temporal.ChronoUnit
+import java.util.Locale
+import kotlin.math.ceil
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.material.icons.rounded.DateRange
+import androidx.compose.runtime.saveable.listSaver
+import androidx.compose.ui.text.style.TextOverflow
 import kotlin.math.abs
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -50,11 +60,9 @@ import kotlinx.coroutines.delay
 private fun compact(value: Double) = if (value >= 10000) "${number(value / 1000)}k" else number(value)
 private fun day(timestamp: Long) = Instant.ofEpochMilli(timestamp).atZone(ZoneId.systemDefault()).toLocalDate()
 
-@OptIn(ExperimentalLayoutApi::class)
+/** Today's date, refreshed while the screen is visible so a screen left open past midnight moves on. */
 @Composable
-fun AnalyticsHome(data: TrainingData, vm: TrainingViewModel, ready: Boolean, onExercise: (String) -> Unit) {
-    var range by rememberSaveable { mutableIntStateOf(28) }
-    var allMuscles by rememberSaveable { mutableStateOf(false) }
+fun rememberToday(): LocalDate {
     var today by remember { mutableStateOf(LocalDate.now()) }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     LaunchedEffect(lifecycle) {
@@ -62,18 +70,70 @@ fun AnalyticsHome(data: TrainingData, vm: TrainingViewModel, ready: Boolean, onE
             while (true) { today = LocalDate.now(); delay(60_000) }
         }
     }
-    val completed = remember(data.workouts, range, today) { data.workouts.filter { it.completedAt != null && (range == 0 || day(it.startedAt) >= today.minusDays(range.toLong() - 1)) && day(it.startedAt) <= today }.sortedByDescending { it.startedAt } }
-    val ids = completed.map { it.id }.toSet()
-    val entries = data.entries.filter { it.workoutId in ids }.map { it.id }.toSet()
-    val sets = data.sets.filter { it.entryId in entries && it.isWorkingResult() }
-    val activity = remember(data, today) { data.activity(84, today) }
-    val muscles = remember(data, ids) {
-        val totals = mutableMapOf<String, Double>()
-        completed.forEach { w -> muscleVolume(data, w.id).forEach { (name, value) -> totals[name] = (totals[name] ?: 0.0) + value } }
-        totals.entries.sortedByDescending { it.value }
+    return today
+}
+
+/** A preset number of days ending today, or a custom inclusive range when [days] is 0. */
+@Stable
+class RangeSelection(days: Int, custom: DateWindow? = null) {
+    var days by mutableIntStateOf(days)
+    var custom by mutableStateOf(custom)
+    fun window(today: LocalDate): DateWindow = custom?.takeIf { days == 0 } ?: DateWindow(today.minusDays(days - 1L), today)
+}
+
+@Composable
+fun rememberRange(defaultDays: Int): RangeSelection = rememberSaveable(saver = listSaver(
+    save = { listOf(it.days.toLong(), it.custom?.start?.toEpochDay() ?: -1L, it.custom?.end?.toEpochDay() ?: -1L) },
+    restore = { RangeSelection(it[0].toInt(), if (it[1] < 0) null else DateWindow(LocalDate.ofEpochDay(it[1]), LocalDate.ofEpochDay(it[2]))) },
+)) { RangeSelection(defaultDays) }
+
+private fun dayLabel(date: LocalDate, today: LocalDate = LocalDate.now()) =
+    date.format(DateTimeFormatter.ofPattern(if (date.year == today.year) "d MMM" else "d MMM yy"))
+fun windowLabel(window: DateWindow) = if (window.days == 1) dayLabel(window.start) else "${dayLabel(window.start)} – ${dayLabel(window.end)}"
+private fun LocalDate.utcMillis() = atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
+private fun utcDate(millis: Long) = Instant.ofEpochMilli(millis).atZone(ZoneOffset.UTC).toLocalDate()
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun RangeFilter(range: RangeSelection, presets: List<Pair<Int, String>>, today: LocalDate) {
+    var picking by rememberSaveable { mutableStateOf(false) }
+    val window = range.window(today)
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            presets.forEach { (days, label) -> FilterChip(selected = range.days == days, onClick = { range.days = days }, label = { Text(label) }) }
+            FilterChip(selected = range.days == 0, onClick = { picking = true }, label = { Text("Custom") },
+                leadingIcon = { Icon(Icons.Rounded.DateRange, null, Modifier.size(18.dp)) })
+        }
+        Text("${windowLabel(window)} · ${quantity(window.days, "day")}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
-    val progress = remember(data, ids) { data.exerciseProgress(ids) }
-    LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+    if (picking) {
+        val state = rememberDateRangePickerState(window.start.utcMillis(), window.end.utcMillis(),
+            selectableDates = object : SelectableDates { override fun isSelectableDate(utcTimeMillis: Long) = utcTimeMillis <= today.utcMillis() })
+        DatePickerDialog(onDismissRequest = { picking = false }, dismissButton = { TextButton(onClick = { picking = false }) { Text("Cancel") } },
+            confirmButton = {
+                TextButton(enabled = state.selectedStartDateMillis != null, onClick = {
+                    val start = utcDate(state.selectedStartDateMillis!!)
+                    range.custom = DateWindow(start, state.selectedEndDateMillis?.let(::utcDate) ?: start)
+                    range.days = 0
+                    picking = false
+                }) { Text("Apply") }
+            }) {
+            DateRangePicker(state, Modifier.weight(1f), title = { Text("Select dates", Modifier.padding(start = 24.dp, top = 16.dp)) })
+        }
+    }
+}
+
+@Composable
+fun AnalyticsHome(data: TrainingData, vm: TrainingViewModel, ready: Boolean) {
+    val today = rememberToday()
+    val range = rememberRange(7)
+    val window = range.window(today)
+    val sessions = remember(data, window) { data.finishedIn(window).sortedByDescending { it.startedAt } }
+    val frequency = remember(data, window) { data.muscleFrequency(window) }
+    val days = remember(data, window) { data.activity(window.days, window.end) }
+    val sets = remember(data, sessions) { sessions.flatMap { data.workoutSets(it.id) }.filter { it.isWorkingResult() } }
+    val lastSession = data.workouts.filter { it.completedAt != null }.maxOfOrNull { day(it.startedAt) }
+    LazyColumn(Modifier.testTag("overview"), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
         item {
             Button(onClick = { data.active?.let { vm.openWorkout(it.id) } ?: vm.startWorkout() }, enabled = ready,
                 modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)) {
@@ -82,62 +142,99 @@ fun AnalyticsHome(data: TrainingData, vm: TrainingViewModel, ready: Boolean, onE
                 data.active?.let { Text(" · ${data.workoutSets(it.id).count { set -> set.completed }} sets", style = MaterialTheme.typography.labelMedium) }
             }
         }
+        item { RangeFilter(range, listOf(7 to "7d", 14 to "14d", 30 to "30d", 90 to "90d"), today) }
         item {
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf(28 to "4 weeks", 84 to "12 weeks", 0 to "All time").forEach { (days, label) ->
-                    FilterChip(selected = range == days, onClick = { range = days }, label = { Text(label) })
-                }
-            }
+            MetricGrid(listOf("Sessions" to sessions.size.toString(), "Working sets" to sets.size.toString(), "Volume · kg" to compact(tonnage(sets)),
+                "Last session" to (lastSession?.let { ago(it, today) } ?: "—")))
         }
-        item {
-            MetricGrid(listOf("Sessions" to completed.size.toString(), "Working sets" to sets.size.toString(), "Volume · kg" to compact(tonnage(sets)), "Training days" to completed.map { day(it.startedAt) }.distinct().size.toString()))
+        item { MuscleFrequencyCard(frequency, days, window) }
+        if (sessions.isNotEmpty()) {
+            item { SectionHeading("Sessions in range") }
+            items(sessions, key = { it.id }) { WorkoutCard(it, data) { vm.openWorkout(it.id) } }
         }
-        item {
-            AnalyticsCard("Activity", "28 days") {
-                val recent = activity.takeLast(28)
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    recent.chunked(7).forEach { week ->
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            week.forEach { d ->
-                                Box(Modifier.weight(1f).aspectRatio(1f).background(if (d.sessions > 0) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHigh, RoundedCornerShape(8.dp))
-                                    .semantics { contentDescription = "${d.date}: ${d.sessions} sessions" }, contentAlignment = Alignment.Center) {
-                                    Text(d.date.dayOfMonth.toString(), color = if (d.sessions > 0) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelMedium)
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        }
-        item {
-            val points = if (range == 0) data.monthlyActivity(today).map { month ->
-                PlotPoint(month.date.toEpochDay(), month.volume, month.date.format(DateTimeFormatter.ofPattern("MMM yy")))
-            } else activity.takeLast(range).chunked(7).map { week ->
-                PlotPoint(week.first().date.toEpochDay(), week.sumOf { it.volume }, week.first().date.format(DateTimeFormatter.ofPattern("d MMM")))
-            }
-            AnalyticsCard("Volume", "${if (range == 0) "Monthly" else "Weekly"} · kg × reps") { TrendChart(points, "kg", zeroBaseline = true) }
-        }
-        if (muscles.isEmpty()) item { Text("No completed sessions in this period.", style = MaterialTheme.typography.bodyMedium) }
-        else item {
-            AnalyticsCard("Muscle balance", "Weighted sets") {
-                muscles.take(if (allMuscles) muscles.size else 6).forEach { (name, value) ->
-                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            Text(muscleLabels[name] ?: name, style = MaterialTheme.typography.bodyMedium)
-                            Text(number(value), style = MaterialTheme.typography.labelLarge)
-                        }
-                        LinearProgressIndicator(progress = { (value / muscles.first().value).toFloat() }, modifier = Modifier.fillMaxWidth().height(5.dp), drawStopIndicator = {})
-                    }
-                }
-                if (muscles.size > 6) TextButton(onClick = { allMuscles = !allMuscles }, modifier = Modifier.fillMaxWidth()) {
-                    Text(if (allMuscles) "Show fewer muscles" else "Show all ${muscles.size} muscle groups")
-                }
-            }
-        }
-        item { ProgressionCard(progress, onExercise) }
-        item { SectionHeading("Recent sessions") }
-        items(completed.take(3), key = { it.id }) { WorkoutCard(it, data) { vm.openWorkout(it.id) } }
         item { AnalyticsHelp() }
+    }
+}
+
+private fun ago(date: LocalDate, reference: LocalDate) = when (val d = ChronoUnit.DAYS.between(date, reference)) {
+    0L -> "Today"
+    1L -> "1 day ago"
+    else -> "$d days ago"
+}
+
+/**
+ * Per-muscle weighted sets across the window: one cell per day for windows up to 31 days, otherwise one per
+ * week (or several weeks, so a row never exceeds 14 cells), counted back from the window's end. A partial
+ * first bucket is drawn narrower, in proportion to its days.
+ */
+@Composable
+private fun MuscleFrequencyCard(muscles: List<MuscleFrequency>, days: List<DayActivity>, window: DateWindow) {
+    var byLastTrained by rememberSaveable { mutableStateOf(false) }
+    val bucket = if (window.days <= 31) 1 else 7 * ceil(window.days / 98.0).toInt()
+    val widths = (0 until window.days).reversed().chunked(bucket).map { it.size.toFloat() }.reversed()
+    fun buckets(values: List<Double>) = values.reversed().chunked(bucket).map { it.sum() }.reversed()
+    val perWeek = window.days > 7
+    AnalyticsCard("Muscle frequency", "Weighted sets") {
+        SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+            listOf(false to "Most sets", true to "Longest rest").forEachIndexed { index, (value, label) ->
+                SegmentedButton(selected = byLastTrained == value, onClick = { byLastTrained = value }, shape = SegmentedButtonDefaults.itemShape(index, 2)) { Text(label) }
+            }
+        }
+        if (muscles.isEmpty()) { Text("No finished sessions yet.", color = MaterialTheme.colorScheme.onSurfaceVariant); return@AnalyticsCard }
+        val sorted = if (byLastTrained) muscles.sortedWith(compareBy<MuscleFrequency> { it.lastTrained }.thenBy { it.sets })
+            else muscles.sortedWith(compareByDescending<MuscleFrequency> { it.sets }.thenByDescending { it.lastTrained })
+        val cells = sorted.associate { it.muscle to buckets(it.daily) }
+        val peak = cells.values.flatten().maxOrNull()?.takeIf { it > 0 } ?: 1.0
+        val trainedDays = buckets(days.map { it.sessions.toDouble() })
+        val numbers = trainedDays.size <= 8
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Spacer(Modifier.weight(1f))
+            Row(Modifier.weight(1.5f), horizontalArrangement = Arrangement.spacedBy(if (trainedDays.size > 14) 1.dp else 3.dp)) {
+                trainedDays.forEachIndexed { i, sessions ->
+                    // Long daily strips have no room for weekday letters; mark training days instead.
+                    if (bucket == 1 && trainedDays.size > 14) Box(Modifier.weight(1f).height(4.dp).background(if (sessions > 0) MaterialTheme.colorScheme.primary else Color.Transparent, RoundedCornerShape(2.dp)))
+                    else {
+                        val label = if (bucket == 1) window.end.minusDays((trainedDays.lastIndex - i).toLong()).dayOfWeek.getDisplayName(TextStyle.NARROW, Locale.getDefault()) else ""
+                        Text(label, Modifier.weight(widths[i]), style = MaterialTheme.typography.labelSmall, textAlign = TextAlign.Center,
+                            color = if (sessions > 0) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                            fontWeight = if (sessions > 0) FontWeight.Bold else null)
+                    }
+                }
+            }
+            Text("Sets", Modifier.width(44.dp), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.End)
+            Text("Last", Modifier.width(36.dp), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.End)
+        }
+        sorted.forEach { muscle ->
+            val label = muscleLabels[muscle.muscle] ?: muscle.muscle
+            val rest = muscle.lastTrained?.let { ChronoUnit.DAYS.between(it, window.end) }
+            val dim = if (muscle.sets == 0.0) 0.5f else 1f
+            Row(Modifier.fillMaxWidth().heightIn(min = 34.dp).semantics(mergeDescendants = true) {
+                contentDescription = "$label: ${number(muscle.sets)} sets on ${quantity(muscle.daysTrained, "day")}, last trained ${rest?.let { "$it days" } ?: "never"} before ${dayLabel(window.end)}"
+            }, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(label, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, maxLines = 1, color = MaterialTheme.colorScheme.onSurface.copy(alpha = dim))
+                Row(Modifier.weight(1.5f), horizontalArrangement = Arrangement.spacedBy(if (trainedDays.size > 14) 1.dp else 3.dp)) {
+                    cells.getValue(muscle.muscle).forEachIndexed { i, value ->
+                        val fill = if (value > 0) MaterialTheme.colorScheme.primary.copy(alpha = (0.3 + 0.7 * value / peak).toFloat()) else MaterialTheme.colorScheme.surfaceContainerHigh
+                        Box(Modifier.weight(widths[i]).height(22.dp).background(fill, RoundedCornerShape(4.dp)), contentAlignment = Alignment.Center) {
+                            if (numbers && value > 0) Text(number(value), style = MaterialTheme.typography.labelSmall, maxLines = 1,
+                                color = if (value / peak > 0.4) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface)
+                        }
+                    }
+                }
+                Column(Modifier.width(44.dp), horizontalAlignment = Alignment.End) {
+                    Text(number(muscle.sets), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurface.copy(alpha = dim))
+                    if (perWeek) Text("${number(muscle.sets * 7 / window.days)}/wk", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+                }
+                Text(rest?.let { "${it}d" } ?: "—", Modifier.width(36.dp), style = MaterialTheme.typography.labelLarge, textAlign = TextAlign.End,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+        Text(buildString {
+            append(if (bucket == 1) "One cell per day" else "One cell per ${if (bucket == 7) "week" else "${bucket / 7} weeks"}")
+            append(". Primary muscle = 1 set, secondary = ½. Last = days since trained")
+            if (window.end != LocalDate.now()) append(", counted from ${dayLabel(window.end)}")
+            append(".")
+        }, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 
@@ -150,88 +247,85 @@ private fun rateColor(value: Double?) = when {
     else -> MaterialTheme.colorScheme.error
 }
 
-/** Strength progression per muscle (diverging bars) or per exercise (sparklines), over the selected period. */
+/** Week-by-week strength per exercise over a selectable period, filterable by muscle. */
 @Composable
-fun ProgressionCard(progress: List<ExerciseProgress>, onExercise: (String) -> Unit) {
-    var byMuscle by rememberSaveable { mutableStateOf(true) }
-    var showAll by rememberSaveable { mutableStateOf(false) }
+fun ProgressScreen(data: TrainingData, onExercise: (String) -> Unit) {
+    val today = rememberToday()
+    val range = rememberRange(84)
+    val window = range.window(today)
+    var muscle by rememberSaveable { mutableStateOf<String?>(null) }
     var expanded by rememberSaveable { mutableStateOf<String?>(null) }
-    val muscles = remember(progress) { muscleProgress(progress) }
-    AnalyticsCard("Progression", "Strength trend · % per month") {
-        SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-            listOf(true to "Muscles", false to "Exercises").forEachIndexed { index, (muscleMode, label) ->
-                SegmentedButton(selected = byMuscle == muscleMode, onClick = { byMuscle = muscleMode; showAll = false },
-                    shape = SegmentedButtonDefaults.itemShape(index, 2)) { Text(label) }
+    val all = remember(data, window) { data.weeklyProgress(window) }
+    val muscles = remember(all) { all.flatMap { e -> e.exercise.contributions().map { it.muscleGroup } }.toSet().let { set -> muscleLabels.keys.filter { it in set } } }
+    val shown = all.filter { e -> muscle == null || e.exercise.contributions().any { it.muscleGroup == muscle } }
+    LazyColumn(Modifier.testTag("progress"), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        item { RangeFilter(range, listOf(28 to "4w", 84 to "12w", 182 to "6m", 365 to "1y"), today) }
+        if (muscles.size > 1) item {
+            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FilterChip(selected = muscle == null, onClick = { muscle = null }, label = { Text("All") })
+                muscles.forEach { m -> FilterChip(selected = muscle == m, onClick = { muscle = if (muscle == m) null else m }, label = { Text(muscleLabels.getValue(m)) }) }
             }
         }
-        if (progress.isEmpty()) { Text("No completed sessions in this period.", color = MaterialTheme.colorScheme.onSurfaceVariant); return@AnalyticsCard }
-        val pending = progress.count { it.ratePerMonth == null }
-        if (byMuscle) {
-            if (muscles.isEmpty()) Text("Trends appear once an exercise has 2+ sessions spanning 2+ weeks.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            val scale = muscles.maxOfOrNull { abs(it.ratePerMonth) }?.coerceAtLeast(1.0) ?: 1.0
-            // Bars grow from a centre line only when something regressed; otherwise they use the full width.
-            val diverging = muscles.any { it.ratePerMonth < 0 }
-            muscles.take(if (showAll) muscles.size else 6).forEach { muscle ->
-                val open = expanded == muscle.muscle
-                MuscleRateRow(muscle, scale, diverging, open) { expanded = if (open) null else muscle.muscle }
-                if (open) muscle.exercises.forEach { ExerciseRateRow(it, indent = true) { onExercise(it.exercise.id) } }
-            }
-            if (muscles.size > 6) TextButton(onClick = { showAll = !showAll }, modifier = Modifier.fillMaxWidth()) {
-                Text(if (showAll) "Show fewer" else "Show all ${muscles.size} muscles")
-            }
-        } else {
-            progress.take(if (showAll) progress.size else 6).forEach { ExerciseRateRow(it) { onExercise(it.exercise.id) } }
-            if (progress.size > 6) TextButton(onClick = { showAll = !showAll }, modifier = Modifier.fillMaxWidth()) {
-                Text(if (showAll) "Show fewer" else "Show all ${progress.size} exercises")
-            }
+        if (shown.isEmpty()) item { Text("No finished sessions in this period.", color = MaterialTheme.colorScheme.onSurfaceVariant) }
+        items(shown, key = { it.exercise.id }) { progress ->
+            val open = expanded == progress.exercise.id
+            ExerciseWeeklyCard(progress, open, { expanded = if (open) null else progress.exercise.id }) { onExercise(progress.exercise.id) }
         }
-        if (pending > 0) Text("${quantity(pending, "exercise")} without a trend yet: needs 2+ sessions spanning 2+ weeks.",
-            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        item {
+            Text("Each point is the week's best set (Monday start): estimated 1RM, or reps for bodyweight work. Change compares the first and last trained weeks in the period.",
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
     }
 }
 
-@Composable
-private fun MuscleRateRow(muscle: MuscleProgress, scale: Double, diverging: Boolean, open: Boolean, onClick: () -> Unit) {
-    val color = rateColor(muscle.ratePerMonth)
-    val track = MaterialTheme.colorScheme.outlineVariant
-    val label = muscleLabels[muscle.muscle] ?: muscle.muscle
-    Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(RoundedCornerShape(10.dp)).clickable(onClick = onClick)
-        .semantics(mergeDescendants = true) {
-            contentDescription = "$label, ${rate(muscle.ratePerMonth)} per month, from ${quantity(muscle.exercises.size, "exercise")}"
-            stateDescription = if (open) "Expanded" else "Collapsed"
-        }, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        Text(label, Modifier.weight(0.9f), style = MaterialTheme.typography.bodyMedium, maxLines = 1)
-        Canvas(Modifier.weight(1.4f).height(14.dp)) {
-            val center = if (diverging) size.width / 2 else 0f
-            drawLine(track, Offset(center, 0f), Offset(center, size.height), 1.dp.toPx())
-            val length = (abs(muscle.ratePerMonth) / scale).toFloat() * (size.width - center - 2.dp.toPx())
-            val left = if (muscle.ratePerMonth >= 0) center else center - length
-            drawRoundRect(color, Offset(left, size.height * 0.2f), androidx.compose.ui.geometry.Size(length.coerceAtLeast(2.dp.toPx()), size.height * 0.6f),
-                androidx.compose.ui.geometry.CornerRadius(3.dp.toPx()))
-        }
-        Text(rate(muscle.ratePerMonth), Modifier.widthIn(min = 52.dp), style = MaterialTheme.typography.labelLarge, color = color, textAlign = TextAlign.End)
-    }
-}
+private fun weekLabel(week: LocalDate) = "Wk ${dayLabel(week)}"
+private fun bestLabel(week: WeekBest) = "${week.best.set.weight} × ${week.best.set.reps}"
 
 @Composable
-private fun ExerciseRateRow(progress: ExerciseProgress, indent: Boolean = false, onClick: () -> Unit) {
-    val value = progress.ratePerMonth
-    val color = rateColor(value)
-    Row(Modifier.fillMaxWidth().heightIn(min = 52.dp).clip(RoundedCornerShape(10.dp)).clickable(onClick = onClick)
-        .padding(start = if (indent) 16.dp else 0.dp).semantics(mergeDescendants = true) {
-            contentDescription = "${progress.exercise.name}, ${value?.let { "${rate(it)} per month" } ?: "not enough history for a trend"}"
-        }, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        Column(Modifier.weight(1f)) {
-            Text(progress.exercise.name, style = if (indent) MaterialTheme.typography.bodyMedium else MaterialTheme.typography.titleSmall, maxLines = 1)
-            val latest = progress.points.lastOrNull()?.value
-            Text(when {
-                latest == null -> "No loaded sets"
-                progress.bodyweight -> "${latest.toInt()} reps best"
-                else -> "${number(latest)} kg e1RM"
-            }, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+private fun ExerciseWeeklyCard(progress: ExerciseWeekly, open: Boolean, onToggle: () -> Unit, onDetails: () -> Unit) {
+    val change = progress.change
+    val color = rateColor(change)
+    val latest = progress.weeks.lastOrNull()
+    Surface(color = MaterialTheme.colorScheme.surfaceContainerLow, shape = RoundedCornerShape(16.dp), border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)) {
+        Column(Modifier.fillMaxWidth()) {
+            Row(Modifier.fillMaxWidth().heightIn(min = 64.dp).clickable(onClick = onToggle).padding(horizontal = 14.dp, vertical = 10.dp)
+                .semantics(mergeDescendants = true) {
+                    contentDescription = "${progress.exercise.name}, ${quantity(progress.weeks.size, "week")} trained, ${change?.let { "${rate(it)} change" } ?: "no change yet"}"
+                    stateDescription = if (open) "Expanded" else "Collapsed"
+                }, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Column(Modifier.weight(1f)) {
+                    Text(progress.exercise.name, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(latest?.let { "${bestLabel(it)} · ${if (progress.bodyweight) "best reps" else "${number(it.value)} e1RM"}" } ?: "No loaded sets",
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                Sparkline(progress.weeks.map { it.value }, color, Modifier.width(72.dp).height(28.dp))
+                Column(Modifier.widthIn(min = 56.dp), horizontalAlignment = Alignment.End) {
+                    Text(change?.let(::rate) ?: "—", style = MaterialTheme.typography.labelLarge, color = color)
+                    Text(quantity(progress.weeks.size, "wk"), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+            if (open) Column(Modifier.padding(start = 14.dp, end = 14.dp, bottom = 10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                TrendChart(progress.weeks.map { PlotPoint(it.weekStart.toEpochDay(), it.value, weekLabel(it.weekStart)) }, if (progress.bodyweight) "reps" else "kg e1RM")
+                Row(Modifier.fillMaxWidth()) {
+                    listOf("Week" to 1.2f, "Best set" to 1f, (if (progress.bodyweight) "Reps" else "e1RM") to 0.8f, "Sets" to 0.5f, "Δ" to 0.7f).forEach { (label, width) ->
+                        Text(label, Modifier.weight(width), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            textAlign = if (label == "Week" || label == "Best set") TextAlign.Start else TextAlign.End)
+                    }
+                }
+                progress.weeks.indices.reversed().forEach { i ->
+                    val week = progress.weeks[i]
+                    val delta = percent(progress.weeks.getOrNull(i - 1)?.value, week.value)
+                    Row(Modifier.fillMaxWidth().heightIn(min = 32.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text(dayLabel(week.weekStart), Modifier.weight(1.2f), style = MaterialTheme.typography.bodySmall)
+                        Text(bestLabel(week), Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+                        Text(if (progress.bodyweight) week.best.set.reps else number(week.value), Modifier.weight(0.8f), style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.End)
+                        Text(week.sets.toString(), Modifier.weight(0.5f), style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.End, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(delta?.let(::rate) ?: "—", Modifier.weight(0.7f), style = MaterialTheme.typography.labelLarge, textAlign = TextAlign.End, color = rateColor(delta))
+                    }
+                }
+                TextButton(onClick = onDetails) { Text("Exercise details"); Icon(Icons.AutoMirrored.Rounded.ArrowForward, null, Modifier.padding(start = 4.dp).size(16.dp)) }
+            }
         }
-        Sparkline(progress.points.map { it.value }, color, Modifier.width(72.dp).height(26.dp))
-        Text(value?.let(::rate) ?: "—", Modifier.widthIn(min = 52.dp), style = MaterialTheme.typography.labelLarge, color = color, textAlign = TextAlign.End)
     }
 }
 

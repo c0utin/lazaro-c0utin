@@ -27,14 +27,11 @@ The compact trophy reference uses the highest estimated 1RM from finished sessio
 
 ## Overview and exercise pages
 
-- Overview totals cover the selected 4-week, 12-week, or all-time period.
+- The Overview and Progress tabs share a period filter: presets ending today, or any custom date range. Overview defaults to the last 7 days; Progress defaults to 12 weeks.
 - Session dates use the device's local time zone. Today is included.
 - Volume is the sum of kg × reps for valid completed working sets in finished sessions.
-- Weekly volume plots cover the selected 4 or 12 weeks. All-time plots use monthly totals across the full recorded history, including empty months.
-- The activity calendar always shows the last 28 days, explicitly labelled.
-- Muscle balance uses each exercise's saved contribution multipliers, including secondary muscles.
-- Progression shows each exercise's strength trend over the selected period: session-best estimated 1RM, or best reps when every set was at 0 kg. The rate is the least-squares slope over 30 days as a percentage of the period's average level. It needs at least two sessions spanning at least two weeks. Loaded exercises ignore 0 kg sets.
-- Muscle progression averages its exercises' rates, weighted by contribution multiplier × sessions. Tap a muscle to see its exercises. Bars diverge from a centre line only when some muscle regressed.
+- Muscle frequency lists every muscle trained up to the end of the period, with weighted working sets (primary 1, secondary ½) per day. Periods up to 31 days show one cell per day. Longer periods show one cell per week, or per several weeks so a row never exceeds 14 cells, counted back from the period's end. Periods over 7 days also show sets per week. Last is the number of days since the muscle was trained, counted from the end of the period, including sessions before it. Sort by most sets or longest rest. The app sets no targets.
+- Progress lists every exercise trained in the period, most recently trained first, filterable by muscle. Each point is the best working set of a Monday-start week: highest estimated 1RM, or most reps when every set was at 0 kg. Loaded exercises ignore 0 kg sets. Change compares the first and last trained weeks. Expanding an exercise shows the weekly chart and a table of best set, sets, and change from the previous trained week.
 - Exercise pages show all-time estimated 1RM, heaviest load, working-set count, last trained date, each session's best estimated 1RM, best weight by rep count, and session history.
 - Chart points can be inspected by tapping or using TalkBack's Previous point / Next point actions. Single-point and empty histories are supported. Metric cards switch to a single column at large font scales.
 

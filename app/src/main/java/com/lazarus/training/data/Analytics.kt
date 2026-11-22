@@ -1,9 +1,11 @@
 package com.lazarus.training.data
 
+import java.time.DayOfWeek
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
-import java.time.YearMonth
+import java.time.temporal.ChronoUnit
+import java.time.temporal.TemporalAdjusters
 
 /** All statistics use validated, checked working sets. Drafts and warm-ups never count. */
 fun WorkoutSet.isWorkingResult() = completed && !warmup && setError(this) == null
@@ -64,16 +66,6 @@ data class ExerciseInsights(val results: List<SetResult>) {
 }
 
 data class DayActivity(val date: LocalDate, val sessions: Int, val volume: Double)
-fun TrainingData.monthlyActivity(today: LocalDate = LocalDate.now(), zone: ZoneId = ZoneId.systemDefault()): List<DayActivity> {
-    val finished = workouts.filter { it.completedAt != null && Instant.ofEpochMilli(it.startedAt).atZone(zone).toLocalDate() <= today }
-    val grouped = finished.groupBy { YearMonth.from(Instant.ofEpochMilli(it.startedAt).atZone(zone)) }
-    val end = YearMonth.from(today)
-    val start = grouped.keys.minOrNull() ?: end
-    return generateSequence(start) { it.plusMonths(1) }.takeWhile { it <= end }.map { month ->
-        val sessions = grouped[month].orEmpty()
-        DayActivity(month.atDay(1), sessions.size, sessions.sumOf { tonnage(workoutSets(it.id)) })
-    }.toList()
-}
 
 fun TrainingData.activity(days: Int, today: LocalDate = LocalDate.now(), zone: ZoneId = ZoneId.systemDefault()): List<DayActivity> {
     require(days > 0)
@@ -85,48 +77,67 @@ fun TrainingData.activity(days: Int, today: LocalDate = LocalDate.now(), zone: Z
     }
 }
 
+/** Inclusive range of local dates. */
+data class DateWindow(val start: LocalDate, val end: LocalDate) {
+    init { require(!end.isBefore(start)) }
+    val days: Int get() = (ChronoUnit.DAYS.between(start, end) + 1).toInt()
+    val dates: List<LocalDate> get() = (0 until days).map { start.plusDays(it.toLong()) }
+}
+
+private fun Workout.date(zone: ZoneId) = Instant.ofEpochMilli(startedAt).atZone(zone).toLocalDate()
+fun TrainingData.finishedIn(window: DateWindow, zone: ZoneId = ZoneId.systemDefault()) =
+    workouts.filter { it.completedAt != null && it.date(zone) in window.start..window.end }
+
 /**
- * Strength trend for one exercise: session-best estimated 1RM, or best reps when every set is bodyweight.
- * [ratePerMonth] is the least-squares slope over 30 days as a percentage of the average level, or null
- * when fewer than two sessions span at least two weeks.
+ * Weighted working sets per muscle for each day in the window. [lastTrained] looks at all history up to the
+ * window's end, so a muscle untouched in the window still shows when it was last hit.
  */
-data class ExerciseProgress(val exercise: Exercise, val points: List<PlotValue>, val bodyweight: Boolean) {
-    val ratePerMonth: Double? = progressRate(points)
-}
-data class PlotValue(val time: Long, val value: Double)
-data class MuscleProgress(val muscle: String, val ratePerMonth: Double, val exercises: List<ExerciseProgress>)
-
-private const val DAY_MS = 86_400_000.0
-
-fun progressRate(points: List<PlotValue>): Double? {
-    if (points.size < 2 || points.last().time - points.first().time < 14 * DAY_MS) return null
-    val xs = points.map { (it.time - points.first().time) / DAY_MS }
-    val ys = points.map { it.value }
-    val meanX = xs.average()
-    val meanY = ys.average()
-    if (meanY <= 0) return null
-    val slope = xs.indices.sumOf { (xs[it] - meanX) * (ys[it] - meanY) } / xs.sumOf { (it - meanX) * (it - meanX) }
-    return slope * 30 / meanY * 100
+data class MuscleFrequency(val muscle: String, val daily: List<Double>, val lastTrained: LocalDate?) {
+    val sets: Double get() = daily.sum()
+    val daysTrained: Int get() = daily.count { it > 0 }
 }
 
-/** Progress per exercise trained in [workoutIds], fastest-improving first; unrated exercises last. */
-fun TrainingData.exerciseProgress(workoutIds: Set<String>): List<ExerciseProgress> = exercises.mapNotNull { exercise ->
-    val results = exerciseResults(exercise.id).filter { it.workout.id in workoutIds }
-    if (results.isEmpty()) return@mapNotNull null
-    val bodyweight = results.all { it.set.load == 0.0 }
-    val points = results.filter { bodyweight || it.set.load > 0 }.groupBy { it.workout.id }.values
-        .map { session -> PlotValue(session.first().workout.startedAt, session.maxOf { if (bodyweight) it.set.repCount.toDouble() else it.set.e1rm }) }
-        .sortedBy { it.time }
-    ExerciseProgress(exercise, points, bodyweight)
-}.sortedWith(compareBy<ExerciseProgress> { it.ratePerMonth == null }.thenByDescending { it.ratePerMonth ?: 0.0 }.thenBy { it.exercise.name })
+/** Every muscle trained before the window ends, in [muscleLabels] order. */
+fun TrainingData.muscleFrequency(window: DateWindow, zone: ZoneId = ZoneId.systemDefault()): List<MuscleFrequency> {
+    val daily = mutableMapOf<String, DoubleArray>()
+    val last = mutableMapOf<String, LocalDate>()
+    workouts.filter { it.completedAt != null && it.date(zone) <= window.end }.forEach { workout ->
+        val date = workout.date(zone)
+        muscleVolume(this, workout.id).forEach { (muscle, sets) ->
+            if (last[muscle]?.isBefore(date) != false) last[muscle] = date
+            if (date >= window.start) daily.getOrPut(muscle) { DoubleArray(window.days) }[ChronoUnit.DAYS.between(window.start, date).toInt()] += sets
+        }
+    }
+    return muscleLabels.keys.filter { it in last }.map { MuscleFrequency(it, daily[it]?.toList() ?: List(window.days) { 0.0 }, last[it]) }
+}
 
-/** Each muscle's rate averages its exercises' rates, weighted by contribution multiplier × sessions. */
-fun muscleProgress(progress: List<ExerciseProgress>): List<MuscleProgress> {
-    val rated = progress.filter { it.ratePerMonth != null }
-    val byMuscle = rated.flatMap { p -> p.exercise.contributions().map { it.muscleGroup to (p to it.volumeMultiplier) } }.groupBy({ it.first }, { it.second })
-    return byMuscle.map { (muscle, items) ->
-        val weight = items.sumOf { (p, multiplier) -> multiplier * p.points.size }
-        val rate = items.sumOf { (p, multiplier) -> p.ratePerMonth!! * multiplier * p.points.size } / weight
-        MuscleProgress(muscle, rate, items.sortedWith(compareByDescending<Pair<ExerciseProgress, Double>> { it.second }.thenByDescending { it.first.ratePerMonth }).map { it.first })
-    }.sortedByDescending { it.ratePerMonth }
+/** One calendar week (Monday start) of an exercise: its best working set and totals. */
+data class WeekBest(val weekStart: LocalDate, val best: SetResult, val value: Double, val sets: Int, val volume: Double)
+
+/** Week-by-week best estimated 1RM, or best reps when every set in the window was at 0 kg. Only trained weeks appear. */
+data class ExerciseWeekly(val exercise: Exercise, val bodyweight: Boolean, val weeks: List<WeekBest>) {
+    /** Percentage change from the first to the last trained week in the window. */
+    val change: Double? get() = percent(weeks.firstOrNull()?.value, weeks.takeIf { it.size > 1 }?.last()?.value)
+    /** Percentage change from the previous trained week to the latest one. */
+    val lastChange: Double? get() = percent(weeks.getOrNull(weeks.size - 2)?.value, weeks.takeIf { it.size > 1 }?.last()?.value)
+}
+
+fun percent(from: Double?, to: Double?): Double? = if (from == null || to == null || from <= 0) null else (to - from) / from * 100
+
+fun LocalDate.weekStart(): LocalDate = with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
+
+/** Exercises with working sets in the window, most recently trained first. */
+fun TrainingData.weeklyProgress(window: DateWindow, zone: ZoneId = ZoneId.systemDefault()): List<ExerciseWeekly> {
+    val ids = finishedIn(window, zone).map { it.id }.toSet()
+    return exercises.mapNotNull { exercise ->
+        val results = exerciseResults(exercise.id).filter { it.workout.id in ids }
+        if (results.isEmpty()) return@mapNotNull null
+        val bodyweight = results.all { it.set.load == 0.0 }
+        val weeks = results.groupBy { it.workout.date(zone).weekStart() }.toSortedMap().mapNotNull { (week, sets) ->
+            val ranked = sets.filter { bodyweight || it.set.load > 0 }
+            val best = (if (bodyweight) ranked.maxByOrNull { it.set.repCount } else ranked.bestResult()) ?: return@mapNotNull null
+            WeekBest(week, best, if (bodyweight) best.set.repCount.toDouble() else best.set.e1rm, sets.size, tonnage(sets.map { it.set }))
+        }
+        results.last().workout.startedAt to ExerciseWeekly(exercise, bodyweight, weeks)
+    }.sortedWith(compareByDescending<Pair<Long, ExerciseWeekly>> { it.first }.thenBy { it.second.exercise.name }).map { it.second }
 }

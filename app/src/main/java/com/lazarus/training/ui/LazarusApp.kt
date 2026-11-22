@@ -38,6 +38,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.TrendingUp
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Backup
 import androidx.compose.material.icons.rounded.FitnessCenter
@@ -133,10 +134,10 @@ fun LazarusApp(vm: TrainingViewModel, openBackupRequest: Int = 0) {
         picker = false; finish = false; discard = false; deleteSession = false
         if (selectedId == null && returnDetailId != null) { detailId = returnDetailId; returnDetailId = null }
     }
-    LaunchedEffect(openBackupRequest) { if (openBackupRequest > 0 && historyEdit == null) { tab = 3; detailId = null; returnDetailId = null; vm.closeWorkout() } }
+    LaunchedEffect(openBackupRequest) { if (openBackupRequest > 0 && historyEdit == null) { tab = 4; detailId = null; returnDetailId = null; vm.closeWorkout() } }
     BackHandler(enabled = (selectedId != null || detailId != null) && !picker) { goBack() }
-    val titles = listOf("Lazarus", "History", "Exercises", "Backup")
-    val icons = listOf(Icons.Rounded.Insights, Icons.Rounded.History, Icons.Rounded.FitnessCenter, Icons.Rounded.Backup)
+    val titles = listOf("Lazarus", "Progress", "History", "Exercises", "Backup")
+    val icons = listOf(Icons.Rounded.Insights, Icons.AutoMirrored.Rounded.TrendingUp, Icons.Rounded.History, Icons.Rounded.FitnessCenter, Icons.Rounded.Backup)
     Scaffold(
         modifier = Modifier.imePadding(),
         topBar = {
@@ -205,10 +206,11 @@ fun LazarusApp(vm: TrainingViewModel, openBackupRequest: Int = 0) {
                 }
                 else Column(Modifier.padding(24.dp)) { Text("This workout is no longer available."); TextButton(onClick = vm::closeWorkout) { Text("Go back") } }
             } else when (tab) {
-                0 -> AnalyticsHome(current, vm, pending == 0) { detailId = it }
-                1 -> HistoryScreen(current, vm)
-                2 -> LibraryScreen(current.exercises, vm::createExercise, onDetails = { detailId = it.id })
-                3 -> BackupScreen(current, pending > 0, vm,
+                0 -> AnalyticsHome(current, vm, pending == 0)
+                1 -> ProgressScreen(current) { detailId = it }
+                2 -> HistoryScreen(current, vm)
+                3 -> LibraryScreen(current.exercises, vm::createExercise, onDetails = { detailId = it.id })
+                4 -> BackupScreen(current, pending > 0, vm,
                     onExport = { exporter.launch("lazarus-${LocalDate.now()}.json") },
                     onImport = { importer.launch(arrayOf("application/json", "text/plain", "application/octet-stream")) })
             }
