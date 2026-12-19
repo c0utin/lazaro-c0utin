@@ -105,6 +105,7 @@ class CloudManager(
         store.clearPending()
         work.cancelUniqueWork(ONCE)
         work.cancelUniqueWork(PERIODIC)
+        work.cancelUniqueWork(PULL)
     }
 
     suspend fun beginSignIn(): String = operation {
@@ -162,8 +163,45 @@ class CloudManager(
         }
         invalidateUploads("Uploads paused for restore.")
         replaceLocalData()
-        save(disk.copy(boundOwner = cloudOwner, enabled = false, lastBackupAt = null, lastBackupOwner = null,
+        save(disk.copy(boundOwner = cloudOwner, enabled = false, lastBackupAt = null, lastBackupOwner = null, agentCursor = 0, agentCursorOwner = null,
             status = "Data restored. Confirm the account to enable cloud backups for this library."))
+    }
+
+    /**
+     * Imports sets logged by the personal agent. Needs the same explicit account association
+     * as uploads, and advances the cursor only after Room commits, so a crash replays a page
+     * (imports are idempotent by set ID). Returns how many sets were added.
+     */
+    suspend fun pullAgentSets(): Int = operation {
+        if (!CloudConfig.configured || disk.session == null) return@operation 0
+        val owner = owner()
+        if (!canUpload(disk, owner)) return@operation 0
+        var cursor = if (disk.agentCursorOwner == owner) disk.agentCursor else 0L
+        var imported = 0
+        while (true) {
+            val page = api.agentSets(accessToken(), cursor)
+            if (page.isEmpty()) break
+            check(page.all { it.seq > cursor }) { "The server returned agent sets out of order." }
+            imported += repository.importAgentSets(page)
+            cursor = page.maxOf { it.seq }
+            save(disk.copy(agentCursor = cursor, agentCursorOwner = owner))
+        }
+        if (imported > 0) save(disk.copy(status = "Imported ${if (imported == 1) "1 set" else "$imported sets"} from your agent."))
+        imported
+    }
+
+    fun schedulePull() {
+        scope.launch {
+            initialized.await() // Called from onStart, possibly before saved settings load.
+            val value = disk
+            val owner = value.session?.let { CloudConfig.owner(it.user.id) } ?: return@launch
+            if (!CloudConfig.configured || !healthy || !canUpload(value, owner)) return@launch
+            runCatching {
+                work.enqueueUniqueWork(PULL, ExistingWorkPolicy.KEEP, OneTimeWorkRequestBuilder<CloudBackupWorker>().setConstraints(
+                    Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
+                    .setInputData(workDataOf("pullOnly" to true)).build())
+            }
+        }
     }
 
     fun scheduleBackup(manual: Boolean = false) {
@@ -224,5 +262,5 @@ class CloudManager(
         }
     }
 
-    companion object { private const val ONCE = "lazarus-cloud-backup"; private const val PERIODIC = "lazarus-cloud-backup-periodic" }
+    companion object { private const val ONCE = "lazarus-cloud-backup"; private const val PERIODIC = "lazarus-cloud-backup-periodic"; private const val PULL = "lazarus-agent-pull" }
 }

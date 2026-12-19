@@ -20,6 +20,11 @@ class MainActivity : ComponentActivity() {
         if (intent.getBooleanExtra("openBackup", false)) openBackupRequest++
         setContent { LazarusTheme { LazarusApp(viewModel(), openBackupRequest) } }
     }
+    // Bring in sets your agent logged while the app was closed.
+    override fun onStart() {
+        super.onStart()
+        (application as LazarusApplication).cloud.schedulePull()
+    }
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         if (intent.getBooleanExtra("openBackup", false)) openBackupRequest++

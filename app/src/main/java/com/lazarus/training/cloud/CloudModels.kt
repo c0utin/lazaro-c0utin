@@ -36,6 +36,9 @@ data class CloudDiskState(
     val lastBackupAt: Long? = null,
     val lastBackupOwner: String? = null,
     val status: String = "Cloud backup is off.",
+    // Last agent_sets row imported into Room, for agentCursorOwner. Restore resets it.
+    val agentCursor: Long = 0,
+    val agentCursorOwner: String? = null,
 )
 
 @Serializable
@@ -55,6 +58,7 @@ data class CloudSnapshot(
 @Serializable data class SnapshotList(val backups: List<CloudSnapshot>)
 @Serializable data class SnapshotResult(val backup: CloudSnapshot)
 @Serializable data class CloudAccount(val owner: String)
+@Serializable data class AgentSetList(val sets: List<com.lazarus.training.data.AgentSet>)
 
 data class CloudState(
     val ready: Boolean = false, val configured: Boolean = CloudConfig.configured,

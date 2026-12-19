@@ -1,6 +1,8 @@
 package com.lazarus.training.data
 
 import androidx.room.withTransaction
+import java.time.Instant
+import java.time.ZoneId
 import java.util.UUID
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
@@ -173,6 +175,59 @@ class TrainingRepository(private val db: LazarusDatabase) {
         require(workout.completedAt != null) { "Use Discard for an active workout." }
         dao.deleteWorkout(id) // Foreign keys cascade to this workout's entries and sets only.
         if (historyEdit()?.original?.workout?.id == id) dao.clearHistoryDraft()
+    }
+
+    /**
+     * Adds agent-logged sets as completed sets in one finished "Muse" workout per local day.
+     * Set IDs come from the agent, so importing a set twice is a no-op. Never reopens a
+     * workout, never emits PR feedback, and validates the whole result before writing.
+     * Returns how many sets were added.
+     */
+    suspend fun importAgentSets(rows: List<AgentSet>, zone: ZoneId = ZoneId.systemDefault()): Int = db.withTransaction {
+        val current = snapshot()
+        val editing = historyEdit()?.original?.workout?.id
+        val now = System.currentTimeMillis()
+        val exercises = current.exercises.toMutableList()
+        val workouts = current.workouts.associateBy { it.id }.toMutableMap()
+        val entries = current.entries.toMutableList()
+        val setIds = current.sets.mapTo(HashSet()) { it.id }
+        val nextPosition = mutableMapOf<String, Int>()
+        val newExercises = mutableListOf<Exercise>()
+        val newEntries = mutableListOf<WorkoutExercise>()
+        val newSets = mutableListOf<WorkoutSet>()
+        val touched = mutableSetOf<String>()
+        for (row in rows) {
+            if (row.id.isBlank() || row.id.length > 128 || row.id in setIds) continue
+            val candidate = WorkoutSet(row.id, "", 0, row.weight, row.reps, row.rir, completed = true, createdAt = row.performedAt)
+            if (setError(candidate) != null || row.performedAt !in 1..253402300799999L) continue
+            val workoutId = "muse-" + Instant.ofEpochMilli(row.performedAt).atZone(zone).toLocalDate()
+            check(workoutId != editing) { "Save or discard your edits to the Muse session; agent sets will import after that." }
+            val exercise = exercises.firstOrNull { it.id == row.exerciseId }
+                ?: exercises.firstOrNull { it.name.equals(row.exerciseName.trim(), ignoreCase = true) }
+                ?: Exercise(row.exerciseId.takeIf { it.isNotBlank() && it.length <= 128 } ?: newId(), row.exerciseName.trim().take(100),
+                    row.muscle.takeIf { it in muscleGroups } ?: "Full body", createdAt = now, updatedAt = now).also { exercises += it; newExercises += it }
+            val workout = workouts[workoutId]
+            workouts[workoutId] = if (workout == null) Workout(workoutId, "Muse", row.performedAt, row.performedAt)
+            else workout.copy(startedAt = minOf(workout.startedAt, row.performedAt), completedAt = maxOf(workout.completedAt ?: row.performedAt, row.performedAt))
+            touched += workoutId
+            val entry = entries.firstOrNull { it.workoutId == workoutId && it.exerciseId == exercise.id }
+                ?: WorkoutExercise(newId(), workoutId, exercise.id, (entries.filter { it.workoutId == workoutId }.maxOfOrNull { it.position } ?: -1) + 1, createdAt = row.performedAt)
+                    .also { entries += it; newEntries += it }
+            val position = nextPosition[entry.id] ?: ((current.sets.filter { it.entryId == entry.id }.maxOfOrNull { it.position } ?: -1) + 1)
+            nextPosition[entry.id] = position + 1
+            newSets += candidate.copy(entryId = entry.id, position = position)
+            setIds += row.id
+        }
+        if (newSets.isEmpty()) return@withTransaction 0
+        Backup(exercises = exercises, workouts = workouts.values.toList(), entries = entries, sets = current.sets + newSets).validate()
+        dao.insertExercises(newExercises)
+        for (id in touched) {
+            val workout = workouts.getValue(id)
+            if (current.workouts.none { it.id == id }) dao.insertWorkouts(listOf(workout)) else dao.updateWorkout(workout)
+        }
+        dao.insertEntries(newEntries)
+        dao.insertSets(newSets)
+        newSets.size
     }
 
     suspend fun backup(): Backup = snapshot().let { Backup(exercises = it.exercises, workouts = it.workouts, entries = it.entries, sets = it.sets) }

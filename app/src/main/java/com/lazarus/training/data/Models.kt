@@ -78,6 +78,20 @@ data class WorkoutSet(
     val convexSourceJson: String? = null,
 )
 
+/** A set logged by a personal agent (agent/lazarus-agent.ts), read from the cloud server's append-only agent_sets table. */
+@Serializable
+data class AgentSet(
+    val seq: Long,
+    val id: String,
+    val exerciseId: String,
+    val exerciseName: String,
+    val muscle: String,
+    val weight: String,
+    val reps: String,
+    val rir: String = "",
+    val performedAt: Long,
+)
+
 data class TrainingData(
     val exercises: List<Exercise> = emptyList(),
     val workouts: List<Workout> = emptyList(),

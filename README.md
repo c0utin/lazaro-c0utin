@@ -19,6 +19,7 @@ A native, local-first Android training log. Kotlin, Jetpack Compose, Material 3,
 - Manual, versioned JSON backup and restore through Android's Storage Access Framework. Reads backup versions 1 and 2; new exports use version 2.
 - Local Convex snapshot converter, preserved muscle contributions, weighted muscle volume, and imported workout notes. See [migration instructions](docs/convex-migration.md).
 - Optional WorkOS sign-in and private cloud snapshots, with account association, background retries, per-device history, and verified restore. See [cloud setup](docs/cloud-backup.md).
+- Optional personal agent sync: an agent such as Muse logs sets by voice with `agent/lazarus-agent.ts`, and the phone imports them as finished "Muse" workouts. The agent reads today, last session, and PRs from your backups. See [agent sync](docs/muse-agent.md).
 - Material 3 with a sage, gold, and rust palette, compact numeric rows, system light/dark mode, native keyboard/focus, and completion haptics.
 
 Manual file backups can go to Google Drive if its document provider is installed. Configured cloud backup uploads after completed workouts and periodically, but only after explicit account association. Neither option merges devices. File backups are unencrypted, and cloud snapshots are not end-to-end encrypted. Keep a copy outside the phone before uninstalling or clearing app storage.

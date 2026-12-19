@@ -27,3 +27,21 @@ CREATE TABLE IF NOT EXISTS snapshots (
 );
 CREATE INDEX IF NOT EXISTS snapshots_by_owner_upload ON snapshots(owner, uploaded_at DESC);
 CREATE INDEX IF NOT EXISTS snapshots_by_device_sequence ON snapshots(owner, device_id, sequence DESC);
+-- Sets logged by a personal agent (agent/lazarus-agent.ts). Append-only: rows are
+-- never updated or deleted, and (owner, id) makes replays idempotent. Phones read
+-- them in seq order through GET /v1/agent-sets and import them into Room.
+CREATE TABLE IF NOT EXISTS agent_sets (
+    seq INTEGER PRIMARY KEY AUTOINCREMENT,
+    owner TEXT NOT NULL,
+    id TEXT NOT NULL,
+    exercise_id TEXT NOT NULL,
+    exercise_name TEXT NOT NULL,
+    muscle TEXT NOT NULL,
+    weight TEXT NOT NULL,
+    reps TEXT NOT NULL,
+    rir TEXT NOT NULL DEFAULT '',
+    performed_at INTEGER NOT NULL,
+    created_at INTEGER NOT NULL,
+    UNIQUE (owner, id)
+);
+CREATE INDEX IF NOT EXISTS agent_sets_by_owner_seq ON agent_sets(owner, seq);
