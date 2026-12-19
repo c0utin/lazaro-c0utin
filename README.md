@@ -35,7 +35,7 @@ Your personal agent (Muse, Claude Code, Amp, or any agent with a shell) logs you
 Install the Lazarus training agent on this machine. It is a headless CLI plus a local MCP server over stdio. Do not build the Android app or any UI.
 
 1. Make sure Bun is installed: `command -v bun || curl -fsSL https://bun.sh/install | bash`.
-2. Get the code: `git clone https://github.com/c0utin/lazaro-c0utin ~/lazarus`, or `git -C ~/lazarus pull` if it exists.
+2. Get the code: `git clone https://github.com/c0utin/lazarus-muse ~/lazarus`, or `git -C ~/lazarus pull` if it exists.
 3. Install and save my settings:
    `cd ~/lazarus && LAZARUS_TURSO_URL="libsql://YOUR-DB.turso.io" LAZARUS_TURSO_TOKEN="YOUR-TOKEN" TZ="America/Sao_Paulo" ./agent/install.sh`
    It must print a line starting with {"ok":true. If not, show me the error.

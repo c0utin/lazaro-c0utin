@@ -37,7 +37,7 @@ Your own Turso database is the only thing online. There is no server, no web app
 3. **Agent's machine:** paste the [one-prompt install](../README.md#install-on-your-agent-one-prompt) into your agent, or run it yourself (needs [Bun](https://bun.sh)):
 
    ```sh
-   git clone https://github.com/c0utin/lazaro-c0utin ~/lazarus && cd ~/lazarus
+   git clone https://github.com/c0utin/lazarus-muse ~/lazarus && cd ~/lazarus
    LAZARUS_TURSO_URL="libsql://lazarus-you.turso.io" LAZARUS_TURSO_TOKEN="..." TZ=America/Sao_Paulo ./agent/install.sh
    ```
 
