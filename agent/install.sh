@@ -15,6 +15,9 @@ else
   bun build "$HERE/lazarus-agent.ts" --compile --minify --outfile "$BIN_DIR/lazarus-agent" >/dev/null
 fi
 echo "Installed $BIN_DIR/lazarus-agent"
+mkdir -p "$AGENT_HOME/skills/lazarus"
+cp "$HERE/skills/lazarus/SKILL.md" "$AGENT_HOME/skills/lazarus/SKILL.md"
+echo "Installed the skill to $AGENT_HOME/skills/lazarus"
 
 if [ -n "${LAZARUS_TURSO_URL:-}" ] && [ -n "${LAZARUS_TURSO_TOKEN:-}" ]; then
   (umask 077
@@ -34,5 +37,7 @@ cat <<MSG
 Connect your agent with this local MCP server (stdio, no network server):
   {"mcpServers": {"lazarus": {"command": "$BIN_DIR/lazarus-agent", "args": ["mcp"]}}}
 Claude Code: claude mcp add lazarus -- $BIN_DIR/lazarus-agent mcp
-Without MCP, tell the agent to run "lazarus-agent guide" and use the commands in it.
+Agents with skills: copy $AGENT_HOME/skills/lazarus into your skills folder
+(Claude Code: ~/.claude/skills/, Amp: ~/.config/amp/skills/).
+Without MCP or skills, tell the agent to run "lazarus-agent guide" and use the commands in it.
 MSG

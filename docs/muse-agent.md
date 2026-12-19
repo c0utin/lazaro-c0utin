@@ -53,6 +53,8 @@ Your own Turso database is the only thing online. There is no server, no web app
 
    Claude Code: `claude mcp add lazarus -- ~/.local/bin/lazarus-agent mcp`. Agents without MCP can run `lazarus-agent guide` and use the commands below.
 
+5. **Agents that use skills:** the installer also puts a standard skill at `~/.lazarus-agent/skills/lazarus/SKILL.md`. Copy that folder into the agent's skills directory (Claude Code: `~/.claude/skills/`, Amp: `~/.config/amp/skills/`), and the agent loads it whenever you talk about training. It holds the same guide the MCP server sends, plus the CLI commands. The source is [agent/skills/lazarus/SKILL.md](../agent/skills/lazarus/SKILL.md); edit it there, and `lazarus-agent guide` and the MCP instructions change with it.
+
 | Variable | Meaning |
 | --- | --- |
 | `LAZARUS_TURSO_URL` | The database URL, the same one you entered in the app. |

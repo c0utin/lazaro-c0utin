@@ -9,6 +9,7 @@ for target in linux-x64 linux-arm64 darwin-x64 darwin-arm64; do
   mkdir -p "$dir"
   bun build agent/lazarus-agent.ts --compile --minify --target "bun-$target" --outfile "$dir/lazarus-agent" >/dev/null
   cp agent/install.sh "$dir/install.sh"
+  cp -r agent/skills "$dir/skills"
   tar -C dist -czf "dist/lazarus-agent-$target.tar.gz" "lazarus-agent-$target"
   rm -rf "$dir"
 done

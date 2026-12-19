@@ -38,8 +38,9 @@ Install the Lazarus training agent on this machine. It is a prebuilt headless CL
    `OS=$(uname -s | tr A-Z a-z); case $(uname -m) in x86_64|amd64) ARCH=x64;; *) ARCH=arm64;; esac; curl -fsSL "https://github.com/c0utin/lazarus-muse/releases/latest/download/lazarus-agent-$OS-$ARCH.tar.gz" | tar -xz -C /tmp && LAZARUS_TURSO_URL="libsql://YOUR-DB.turso.io" LAZARUS_TURSO_TOKEN="YOUR-TOKEN" TZ="America/Sao_Paulo" "/tmp/lazarus-agent-$OS-$ARCH/install.sh"; rm -rf "/tmp/lazarus-agent-$OS-$ARCH"`
    It must print a line starting with {"ok":true. If not, show me the error.
 2. Register the local MCP server it prints, named "lazarus" (command: the installed lazarus-agent, args: ["mcp"]), in your MCP settings. If you can't use MCP, use the `lazarus-agent` CLI from your shell instead.
-3. Read the guide (the lazarus_guide tool, or `lazarus-agent guide`) and follow it whenever I talk about training: log sets I tell you or send as photos, and answer from today, last and pr.
-4. Reply in one line that you're ready, with how many exercises you can see.
+3. If you support skills, copy ~/.lazarus-agent/skills/lazarus into your skills folder so the lazarus skill loads whenever I talk about training.
+4. Read the guide (the lazarus_guide tool, or `lazarus-agent guide`) and follow it whenever I talk about training: log sets I tell you or send as photos, and answer from today, last and pr.
+5. Reply in one line that you're ready, with how many exercises you can see.
 ```
 
 The tarball holds one standalone executable, so the machine needs only `curl` and `tar`. The installer copies it to `~/.local/bin/lazarus-agent` and saves your settings to `~/.lazarus-agent/env`, which only you can read. Afterwards, say things like "bench 85 for 6, two sets" or "what's my squat PR?". Details: [agent sync](docs/muse-agent.md).
