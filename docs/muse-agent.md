@@ -34,25 +34,28 @@ Your own Turso database is the only thing online. There is no server, no web app
 
 2. **Phone:** open **Backup > Agent sync**, paste the URL and token, and tap **Connect**. The app creates the tables and uploads your first snapshot.
 
-3. **Agent's machine** (needs [Bun](https://bun.sh)):
+3. **Agent's machine:** paste the [one-prompt install](../README.md#install-on-your-agent-one-prompt) into your agent, or run it yourself (needs [Bun](https://bun.sh)):
 
    ```sh
-   git clone https://github.com/c0utin/lazaro-c0utin && cd lazaro-c0utin
-   bun build agent/lazarus-agent.ts --compile --outfile ~/.local/bin/lazarus-agent
-
-   export LAZARUS_TURSO_URL="libsql://lazarus-you.turso.io"
-   export LAZARUS_TURSO_TOKEN="..."
-   export TZ=America/Sao_Paulo        # your timezone, for "today"
-   lazarus-agent sync
+   git clone https://github.com/c0utin/lazaro-c0utin ~/lazarus && cd ~/lazarus
+   LAZARUS_TURSO_URL="libsql://lazarus-you.turso.io" LAZARUS_TURSO_TOKEN="..." TZ=America/Sao_Paulo ./agent/install.sh
    ```
 
-   `sync` should print `"ok":true`, with the time of the phone's latest snapshot.
+   It builds only the headless `~/.local/bin/lazarus-agent`, saves the settings to `~/.lazarus-agent/env` (mode 600), and runs `sync`, which should print `"ok":true`.
+
+4. **Give the agent the tools and the know-how.** `lazarus-agent mcp` is a local MCP server over stdio: no port and no network server. It exposes `lazarus_log`, `lazarus_today`, `lazarus_last`, `lazarus_pr`, `lazarus_exercises`, `lazarus_sync` and `lazarus_guide`. It also sends the guide as MCP instructions, so the agent knows how to parse "3x8 at 80", photos, pounds and RPE without extra prompting. Register it:
+
+   ```json
+   {"mcpServers": {"lazarus": {"command": "/home/you/.local/bin/lazarus-agent", "args": ["mcp"]}}}
+   ```
+
+   Claude Code: `claude mcp add lazarus -- ~/.local/bin/lazarus-agent mcp`. Agents without MCP can run `lazarus-agent guide` and use the commands below.
 
 | Variable | Meaning |
 | --- | --- |
 | `LAZARUS_TURSO_URL` | The database URL, the same one you entered in the app. |
 | `LAZARUS_TURSO_TOKEN` | A token for it. |
-| `LAZARUS_AGENT_HOME` | Optional queue and cache directory, default `~/.lazarus-agent`. |
+| `LAZARUS_AGENT_HOME` | Optional queue, cache and settings directory, default `~/.lazarus-agent`. Settings in its `env` file are used when the variables are unset. |
 | `TZ` | Your timezone, so "today" matches the phone. |
 
 ## Commands
@@ -85,6 +88,8 @@ $ lazarus-agent log bench 85 6 --sets 2 --rir 1
 Open the app, and today's **Muse** session has both sets.
 
 ## Instructions for your agent
+
+With the MCP server, the agent gets the full guide automatically (`lazarus-agent guide` prints it). Without MCP, this short version works:
 
 ```text
 You log my gym training with the lazarus-agent CLI on your machine. It prints JSON.

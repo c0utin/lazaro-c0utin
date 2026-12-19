@@ -17,6 +17,8 @@ const HELP = `lazarus-agent: log gym sets for the Lazarus app. Prints JSON.
   last [exercise]                        last session, or last time you did an exercise
   pr [exercise]                          best estimated 1RM set, heaviest weight, most reps
   sync                                   push queued sets, refresh the phone snapshot
+  guide                                  how to use Lazarus well (read this first)
+  mcp                                    run as a local MCP server over stdio (no network server)
 
 Exercise names match case-insensitively; a partial name works when only one
 exercise contains all its words ("bench" -> "Barbell bench press").
@@ -25,7 +27,55 @@ Environment:
   LAZARUS_TURSO_URL     Turso database URL (the same one entered in the app)
   LAZARUS_TURSO_TOKEN   Turso token for that database
   LAZARUS_AGENT_HOME    optional; queue and cache directory (default ~/.lazarus-agent)
-  TZ                    your timezone, e.g. America/Sao_Paulo (sets the day boundary)`;
+  TZ                    your timezone, e.g. America/Sao_Paulo (sets the day boundary)
+These can also live in $LAZARUS_AGENT_HOME/env (KEY=value lines); agent/install.sh writes it.`;
+
+const GUIDE = `# Lazarus: guide for the agent
+
+You keep your user's gym training log. They train with the Lazarus Android app; you
+log sets for them from voice notes, chat and photos, and answer questions about their
+training. Every tool returns JSON with "ok". Never invent numbers: read them from the tools.
+
+## How the data works
+- The phone is the source of truth. It syncs with a private Turso database.
+- You can only ADD sets. You cannot edit or delete anything; send the user to the app for fixes.
+- Your sets land in a finished "Muse" workout for that day on the phone, the next time it syncs
+  (when the app opens, after a workout, or on Backup > Agent sync > Sync now).
+- You see the phone's workouts after the phone syncs. Your own sets show immediately.
+- Offline is fine: "queued": true means the set is saved locally and pushed on the next command.
+- Logging the same set twice creates two sets. Do not retry a log that returned "ok": true.
+
+## Logging
+- Units are kg and reps. Convert pounds: kg = lb x 0.4536, rounded to the nearest 0.5.
+- Bodyweight exercises: weight "bw". Weighted dips or pull-ups: log the added weight.
+- RIR (reps in reserve) is optional, 0-10. RPE converts as RIR = 10 - RPE.
+- Do not log warm-ups unless asked; the app keeps warm-ups out of stats and you cannot mark them.
+- Read speech carefully:
+  "bench 80 for 8"           -> exercise bench, 80 kg, 8 reps, 1 set
+  "3 sets of 8 at 80"        -> 80 kg, 8 reps, --sets 3
+  "3x8 80"                   -> 80 kg, 8 reps, --sets 3
+  "100 for 5, 5 and 4"       -> two calls: 100 x 5 --sets 2, then 100 x 4
+  "pull-ups, 12, 10, 9"      -> bw x 12, bw x 10, bw x 9
+  "squat 140 for 3, 2 left"  -> 140 kg, 3 reps, --rir 2
+- Photos (whiteboard, notebook, screenshot): read every line, log each one, then report
+  what you logged. Ask about anything unreadable instead of guessing.
+- Exercise names: call exercises once per conversation and map what the user says to one
+  exact name. Partial names work when unambiguous ("bench" -> "Barbell bench press").
+  If the tool says ambiguous or unknown, ask the user. New exercises are created in the app.
+
+## Answering
+- "What did I do today / on <date>?"  -> today (date YYYY-MM-DD)
+- "What did I do last time on X?"    -> last with the exercise, to suggest today's target
+- "What's my PR / best?"             -> pr (best estimated 1RM set, heaviest weight, most reps)
+- Estimated 1RM uses Epley: weight x (1 + reps / 30).
+- When a log returns "pr": true, tell the user, with e1rm and previous_best_e1rm.
+- Keep replies short: what you logged, any PR, anything queued.
+
+## Problems
+- "No exercises yet": the phone has never synced. Ask the user to open Backup > Agent sync > Connect.
+- "Turso rejected" or missing env: tell the user the token or URL needs fixing on this machine.
+- Results look stale: run sync, then ask the user to open the app so the phone syncs too.
+`;
 
 type Value = string | number | null;
 type Row = Record<string, Value>;
@@ -43,6 +93,13 @@ class Offline extends Error {}
 class Fail extends Error {}
 
 const home = process.env.LAZARUS_AGENT_HOME || join(homedir(), '.lazarus-agent');
+// Settings written by agent/install.sh; real environment variables take precedence.
+if (existsSync(join(home, 'env'))) {
+  for (const line of readFileSync(join(home, 'env'), 'utf8').split('\n')) {
+    const match = /^\s*([A-Z_][A-Z0-9_]*)=(.*)$/.exec(line);
+    if (match && !process.env[match[1]]) process.env[match[1]] = match[2].trim();
+  }
+}
 const pendingPath = join(home, 'pending.jsonl');
 const flushingPath = join(home, 'pending.flushing.jsonl');
 const cachePath = join(home, 'cache.json');
@@ -244,6 +301,7 @@ async function run(argv: string[]): Promise<Record<string, unknown>> {
   const [command = 'help', ...rest] = argv;
   const { positional, named } = flags(rest);
   if (command === 'help' || command === '--help' || command === '-h') return { help: HELP };
+  if (command === 'guide') return { help: GUIDE };
 
   if (command === 'log') {
     if (positional.length !== 3) throw new Fail('Usage: log <exercise> <kg|bw> <reps> [--sets N] [--rir N]');
@@ -303,11 +361,76 @@ async function run(argv: string[]): Promise<Record<string, unknown>> {
   throw new Fail(`Unknown command "${command}". Run help.`);
 }
 
-try {
-  const result = await run(process.argv.slice(2));
-  if (typeof result.help === 'string') console.log(result.help);
-  else console.log(JSON.stringify({ ok: true, ...result }));
-} catch (error) {
-  console.log(JSON.stringify({ ok: false, error: (error as Error).message }));
-  process.exit(1);
+//
+// Local MCP server over stdio: the same commands as tools, the guide as instructions.
+//
+
+const optional = (name: string, description: string) => ({ [name]: { type: 'string', description } });
+const TOOLS = [
+  { name: 'lazarus_guide', description: 'How to use Lazarus: data model, logging rules, parsing speech and photos. Read before first use.', inputSchema: { type: 'object', properties: {} } },
+  { name: 'lazarus_exercises', description: 'Exact exercise names from the phone. Map what the user says to one of these.', inputSchema: { type: 'object', properties: {} } },
+  { name: 'lazarus_log', description: 'Log sets. Weight in kg, or "bw" for bodyweight. Do not retry a call that returned ok.', inputSchema: { type: 'object', required: ['exercise', 'weight', 'reps'], properties: {
+    exercise: { type: 'string', description: 'Exercise name; partial names work when unambiguous' },
+    weight: { type: 'string', description: 'kg like "82.5", or "bw"' },
+    reps: { type: 'integer', minimum: 1, maximum: 1000 },
+    sets: { type: 'integer', minimum: 1, maximum: 20, description: 'Identical sets to log, default 1' },
+    rir: { type: 'integer', minimum: 0, maximum: 10, description: 'Reps in reserve (RIR = 10 - RPE)' },
+  } } },
+  { name: 'lazarus_today', description: 'Sessions, sets and volume for today or a date.', inputSchema: { type: 'object', properties: optional('date', 'YYYY-MM-DD, default today') } },
+  { name: 'lazarus_last', description: 'The last session, or the last time an exercise was done.', inputSchema: { type: 'object', properties: optional('exercise', 'Exercise name') } },
+  { name: 'lazarus_pr', description: 'Personal records: best estimated 1RM set, heaviest weight, most reps.', inputSchema: { type: 'object', properties: optional('exercise', 'Exercise name; omit for all') } },
+  { name: 'lazarus_sync', description: 'Push queued sets and refresh the phone data.', inputSchema: { type: 'object', properties: {} } },
+];
+
+function argvFor(tool: string, a: Record<string, unknown>): string[] {
+  const opt = (flag: string, v: unknown) => v === undefined || v === null || v === '' ? [] : [flag, String(v)];
+  switch (tool) {
+    case 'lazarus_guide': return ['guide'];
+    case 'lazarus_exercises': return ['exercises'];
+    case 'lazarus_log': return ['log', String(a.exercise ?? ''), String(a.weight ?? ''), String(a.reps ?? ''), ...opt('--sets', a.sets), ...opt('--rir', a.rir)];
+    case 'lazarus_today': return ['today', ...opt('--date', a.date)];
+    case 'lazarus_last': return ['last', ...(a.exercise ? [String(a.exercise)] : [])];
+    case 'lazarus_pr': return ['pr', ...(a.exercise ? [String(a.exercise)] : [])];
+    case 'lazarus_sync': return ['sync'];
+  }
+  throw new Fail(`Unknown tool "${tool}".`);
+}
+
+async function mcp() {
+  const send = (message: object) => process.stdout.write(JSON.stringify({ jsonrpc: '2.0', ...message }) + '\n');
+  const { createInterface } = await import('node:readline');
+  for await (const line of createInterface({ input: process.stdin })) {
+    if (!line.trim()) continue;
+    let request: { id?: number | string; method?: string; params?: Record<string, any> };
+    try { request = JSON.parse(line); } catch { send({ id: null, error: { code: -32700, message: 'Parse error' } }); continue; }
+    const { id, method, params = {} } = request;
+    if (id === undefined) continue; // Notifications need no answer.
+    const result = (value: object) => send({ id, result: value });
+    if (method === 'initialize') result({ protocolVersion: params.protocolVersion ?? '2025-06-18', capabilities: { tools: {}, resources: {} },
+      serverInfo: { name: 'lazarus', version: '0.6.0' }, instructions: GUIDE });
+    else if (method === 'ping') result({});
+    else if (method === 'tools/list') result({ tools: TOOLS });
+    else if (method === 'resources/list') result({ resources: [{ uri: 'lazarus://guide', name: 'Lazarus guide', mimeType: 'text/markdown' }] });
+    else if (method === 'resources/read' && params.uri === 'lazarus://guide') result({ contents: [{ uri: 'lazarus://guide', mimeType: 'text/markdown', text: GUIDE }] });
+    else if (method === 'tools/call') {
+      try {
+        const out = await run(argvFor(String(params.name), params.arguments ?? {}));
+        result({ content: [{ type: 'text', text: typeof out.help === 'string' ? out.help : JSON.stringify({ ok: true, ...out }) }] });
+      } catch (error) {
+        result({ content: [{ type: 'text', text: JSON.stringify({ ok: false, error: (error as Error).message }) }], isError: true });
+      }
+    } else send({ id, error: { code: -32601, message: `Method not found: ${method}` } });
+  }
+}
+
+if (process.argv[2] === 'mcp') await mcp();
+else {
+  try {
+    const result = await run(process.argv.slice(2));
+    if (typeof result.help === 'string') console.log(result.help);
+    else console.log(JSON.stringify({ ok: true, ...result }));
+  } catch (error) {
+    console.log(JSON.stringify({ ok: false, error: (error as Error).message }));
+    process.exit(1);
+  }
 }
