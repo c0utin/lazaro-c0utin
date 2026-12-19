@@ -32,19 +32,17 @@ Your personal agent (Muse, Claude Code, Amp, or any agent with a shell) logs you
 2. Paste this into your agent, with your URL, token and timezone filled in:
 
 ```text
-Install the Lazarus training agent on this machine. It is a headless CLI plus a local MCP server over stdio. Do not build the Android app or any UI.
+Install the Lazarus training agent on this machine. It is a prebuilt headless CLI plus a local MCP server over stdio. Do not build the Android app or any UI, and do not install Bun or Node.
 
-1. Make sure Bun is installed: `command -v bun || curl -fsSL https://bun.sh/install | bash`.
-2. Get the code: `git clone https://github.com/c0utin/lazarus-muse ~/lazarus`, or `git -C ~/lazarus pull` if it exists.
-3. Install and save my settings:
-   `cd ~/lazarus && LAZARUS_TURSO_URL="libsql://YOUR-DB.turso.io" LAZARUS_TURSO_TOKEN="YOUR-TOKEN" TZ="America/Sao_Paulo" ./agent/install.sh`
+1. Run this as one command. It downloads the build for this machine (Linux or macOS, x64 or arm64), installs it and saves my settings:
+   `OS=$(uname -s | tr A-Z a-z); case $(uname -m) in x86_64|amd64) ARCH=x64;; *) ARCH=arm64;; esac; curl -fsSL "https://github.com/c0utin/lazarus-muse/releases/latest/download/lazarus-agent-$OS-$ARCH.tar.gz" | tar -xz -C /tmp && LAZARUS_TURSO_URL="libsql://YOUR-DB.turso.io" LAZARUS_TURSO_TOKEN="YOUR-TOKEN" TZ="America/Sao_Paulo" "/tmp/lazarus-agent-$OS-$ARCH/install.sh"; rm -rf "/tmp/lazarus-agent-$OS-$ARCH"`
    It must print a line starting with {"ok":true. If not, show me the error.
-4. Register the local MCP server it prints, named "lazarus" (command: the installed lazarus-agent, args: ["mcp"]), in your MCP settings. If you can't use MCP, use the `lazarus-agent` CLI from your shell instead.
-5. Read the guide (the lazarus_guide tool, or `lazarus-agent guide`) and follow it whenever I talk about training: log sets I tell you or send as photos, and answer from today, last and pr.
-6. Reply in one line that you're ready, with how many exercises you can see.
+2. Register the local MCP server it prints, named "lazarus" (command: the installed lazarus-agent, args: ["mcp"]), in your MCP settings. If you can't use MCP, use the `lazarus-agent` CLI from your shell instead.
+3. Read the guide (the lazarus_guide tool, or `lazarus-agent guide`) and follow it whenever I talk about training: log sets I tell you or send as photos, and answer from today, last and pr.
+4. Reply in one line that you're ready, with how many exercises you can see.
 ```
 
-The installer builds `~/.local/bin/lazarus-agent` and saves your settings to `~/.lazarus-agent/env`, which only you can read. Afterwards, say things like "bench 85 for 6, two sets" or "what's my squat PR?". Details: [agent sync](docs/muse-agent.md).
+The tarball holds one standalone executable, so the machine needs only `curl` and `tar`. The installer copies it to `~/.local/bin/lazarus-agent` and saves your settings to `~/.lazarus-agent/env`, which only you can read. Afterwards, say things like "bench 85 for 6, two sets" or "what's my squat PR?". Details: [agent sync](docs/muse-agent.md).
 
 ## Run on macOS
 

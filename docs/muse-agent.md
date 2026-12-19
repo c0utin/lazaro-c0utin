@@ -34,14 +34,16 @@ Your own Turso database is the only thing online. There is no server, no web app
 
 2. **Phone:** open **Backup > Agent sync**, paste the URL and token, and tap **Connect**. The app creates the tables and uploads your first snapshot.
 
-3. **Agent's machine:** paste the [one-prompt install](../README.md#install-on-your-agent-one-prompt) into your agent, or run it yourself (needs [Bun](https://bun.sh)):
+3. **Agent's machine:** paste the [one-prompt install](../README.md#install-on-your-agent-one-prompt) into your agent, or run it yourself. It needs only `curl` and `tar`; pick `linux-x64`, `linux-arm64`, `darwin-x64` or `darwin-arm64`:
 
    ```sh
-   git clone https://github.com/c0utin/lazarus-muse ~/lazarus && cd ~/lazarus
-   LAZARUS_TURSO_URL="libsql://lazarus-you.turso.io" LAZARUS_TURSO_TOKEN="..." TZ=America/Sao_Paulo ./agent/install.sh
+   curl -fsSL https://github.com/c0utin/lazarus-muse/releases/latest/download/lazarus-agent-linux-x64.tar.gz | tar -xz -C /tmp
+   LAZARUS_TURSO_URL="libsql://lazarus-you.turso.io" LAZARUS_TURSO_TOKEN="..." TZ=America/Sao_Paulo /tmp/lazarus-agent-linux-x64/install.sh
    ```
 
-   It builds only the headless `~/.local/bin/lazarus-agent`, saves the settings to `~/.lazarus-agent/env` (mode 600), and runs `sync`, which should print `"ok":true`.
+   From a git checkout with [Bun](https://bun.sh), `./agent/install.sh` builds the same executable instead. `./agent/package.sh` builds the four release tarballs into `dist/`.
+
+   The installer puts only the headless `~/.local/bin/lazarus-agent` in place, saves the settings to `~/.lazarus-agent/env` (mode 600), and runs `sync`, which should print `"ok":true`.
 
 4. **Give the agent the tools and the know-how.** `lazarus-agent mcp` is a local MCP server over stdio: no port and no network server. It exposes `lazarus_log`, `lazarus_today`, `lazarus_last`, `lazarus_pr`, `lazarus_exercises`, `lazarus_sync` and `lazarus_guide`. It also sends the guide as MCP instructions, so the agent knows how to parse "3x8 at 80", photos, pounds and RPE without extra prompting. Register it:
 

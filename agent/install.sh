@@ -1,21 +1,27 @@
 #!/usr/bin/env sh
 # Installs lazarus-agent for a personal agent: the headless CLI and local MCP server only, no app or UI.
-# Usage: LAZARUS_TURSO_URL=libsql://... LAZARUS_TURSO_TOKEN=... TZ=America/Sao_Paulo ./agent/install.sh
+# Usage: LAZARUS_TURSO_URL=libsql://... LAZARUS_TURSO_TOKEN=... TZ=America/Sao_Paulo ./install.sh
+# From a release tarball it copies the prebuilt binary next to it (no Bun needed);
+# from a git checkout (agent/install.sh) it builds one with Bun.
 set -eu
-cd "$(dirname "$0")/.."
-command -v bun >/dev/null || { echo "Install Bun first: curl -fsSL https://bun.sh/install | bash" >&2; exit 1; }
+HERE="$(cd "$(dirname "$0")" && pwd)"
 BIN_DIR="${BIN_DIR:-$HOME/.local/bin}"
 AGENT_HOME="${LAZARUS_AGENT_HOME:-$HOME/.lazarus-agent}"
 mkdir -p "$BIN_DIR" "$AGENT_HOME"
-bun build agent/lazarus-agent.ts --compile --minify --outfile "$BIN_DIR/lazarus-agent" >/dev/null
+if [ -x "$HERE/lazarus-agent" ]; then
+  cp "$HERE/lazarus-agent" "$BIN_DIR/lazarus-agent.tmp" && mv "$BIN_DIR/lazarus-agent.tmp" "$BIN_DIR/lazarus-agent"
+else
+  command -v bun >/dev/null || { echo "Install Bun, or use a release tarball: https://github.com/c0utin/lazarus-muse/releases/latest" >&2; exit 1; }
+  bun build "$HERE/lazarus-agent.ts" --compile --minify --outfile "$BIN_DIR/lazarus-agent" >/dev/null
+fi
 echo "Installed $BIN_DIR/lazarus-agent"
 
 if [ -n "${LAZARUS_TURSO_URL:-}" ] && [ -n "${LAZARUS_TURSO_TOKEN:-}" ]; then
-  (umask 077; {
-    echo "LAZARUS_TURSO_URL=$LAZARUS_TURSO_URL"
-    echo "LAZARUS_TURSO_TOKEN=$LAZARUS_TURSO_TOKEN"
-    [ -n "${TZ:-}" ] && echo "TZ=$TZ"
-  } > "$AGENT_HOME/env")
+  (umask 077
+   { echo "LAZARUS_TURSO_URL=$LAZARUS_TURSO_URL"
+     echo "LAZARUS_TURSO_TOKEN=$LAZARUS_TURSO_TOKEN"
+     if [ -n "${TZ:-}" ]; then echo "TZ=$TZ"; fi
+   } > "$AGENT_HOME/env")
   echo "Saved settings to $AGENT_HOME/env (readable only by you)"
 elif [ ! -f "$AGENT_HOME/env" ]; then
   echo "No settings yet. Rerun with LAZARUS_TURSO_URL, LAZARUS_TURSO_TOKEN and TZ set." >&2
