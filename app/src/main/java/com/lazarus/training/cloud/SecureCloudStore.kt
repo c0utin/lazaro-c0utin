@@ -28,8 +28,13 @@ class SecureCloudStore(context: Context, suffix: String = "main") {
         }.generateKey()
     }
 
-    @Synchronized fun read(): CloudDiskState {
-        if (!file.baseFile.exists()) return CloudDiskState()
+    @Synchronized fun read(): CloudDiskState = readText()?.let { json.decodeFromString(it) } ?: CloudDiskState()
+
+    @Synchronized fun write(state: CloudDiskState) = writeText(json.encodeToString(state))
+
+    /** Decrypted file contents, or null when nothing is saved yet. */
+    @Synchronized fun readText(): String? {
+        if (!file.baseFile.exists()) return null
         require(file.baseFile.length() <= 256 * 1024) { "Cloud credential file is oversized." }
         val bytes = file.openRead().use { input ->
             val bytes = input.readBytes()
@@ -39,13 +44,13 @@ class SecureCloudStore(context: Context, suffix: String = "main") {
         require(bytes.size > 30 && bytes[0] == 1.toByte()) { "Invalid encrypted cloud settings." }
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
         cipher.init(Cipher.DECRYPT_MODE, key(), GCMParameterSpec(128, bytes.copyOfRange(1, 13)))
-        return json.decodeFromString(cipher.doFinal(bytes.copyOfRange(13, bytes.size)).toString(Charsets.UTF_8))
+        return cipher.doFinal(bytes.copyOfRange(13, bytes.size)).toString(Charsets.UTF_8)
     }
 
-    @Synchronized fun write(state: CloudDiskState) {
+    @Synchronized fun writeText(text: String) {
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
         cipher.init(Cipher.ENCRYPT_MODE, key())
-        val bytes = byteArrayOf(1) + cipher.iv + cipher.doFinal(json.encodeToString(state).toByteArray(Charsets.UTF_8))
+        val bytes = byteArrayOf(1) + cipher.iv + cipher.doFinal(text.toByteArray(Charsets.UTF_8))
         writeAtomic(file, bytes)
     }
 

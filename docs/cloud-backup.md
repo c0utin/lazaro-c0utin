@@ -105,7 +105,6 @@ All `/v1/*` routes require a WorkOS bearer access token. No browser cookies or c
 | `GET /v1/backups` | List up to 50 owned snapshots, newest upload first |
 | `PUT /v1/backups/:uuid` | Store raw backup JSON with device ID/name/sequence headers |
 | `GET /v1/backups/:uuid` | Download owned snapshot bytes plus their checksum |
-| `GET /v1/agent-sets?after=:seq` | Up to 500 agent-logged sets after a cursor; see [agent sync](muse-agent.md) |
 
 Uploads are transactional and idempotent. Reusing an ID with different bytes or retrying an obsolete sequence returns 409. A backup owned by another account is indistinguishable from a missing backup. The allowlist prevents an unrestricted public signup endpoint from creating database costs.
 

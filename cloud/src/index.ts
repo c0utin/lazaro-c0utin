@@ -37,18 +37,6 @@ export async function handle(request: Request, env: Env, dependencies: Dependenc
         const result = await db.execute({ sql: `SELECT ${COLUMNS} FROM snapshots WHERE owner = ? ORDER BY uploaded_at DESC, sequence DESC LIMIT 50`, args: [owner] });
         return json({ backups: result.rows.map(summary) });
       }
-      if (path === '/v1/agent-sets' && request.method === 'GET') {
-        const afterText = new URL(request.url).searchParams.get('after') ?? '0';
-        if (!/^\d{1,15}$/.test(afterText)) throw new ApiError(400, 'invalid_cursor', 'Invalid cursor.');
-        const result = await db.execute({
-          sql: 'SELECT seq, id, exercise_id, exercise_name, muscle, weight, reps, rir, performed_at FROM agent_sets WHERE owner = ? AND seq > ? ORDER BY seq LIMIT 500',
-          args: [owner, Number(afterText)],
-        });
-        return json({ sets: result.rows.map(row => ({
-          seq: Number(row.seq), id: row.id, exerciseId: row.exercise_id, exerciseName: row.exercise_name, muscle: row.muscle,
-          weight: row.weight, reps: row.reps, rir: row.rir, performedAt: Number(row.performed_at),
-        })) });
-      }
       const id = /^\/v1\/backups\/([^/]+)$/.exec(path)?.[1];
       if (!id || !UUID.test(id)) throw new ApiError(404, 'not_found', 'Backup not found.');
       if (request.method === 'GET') {

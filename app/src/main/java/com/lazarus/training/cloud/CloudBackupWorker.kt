@@ -10,12 +10,6 @@ class CloudBackupWorker(context: Context, parameters: WorkerParameters) : Corout
     override suspend fun doWork(): Result {
         val cloud = (applicationContext as LazarusApplication).cloud
         return try {
-            if (inputData.getBoolean("pullOnly", false)) {
-                if (cloud.pullAgentSets() > 0) cloud.scheduleBackup()
-                return Result.success()
-            }
-            // Import agent sets first so this backup includes them. A failed pull never blocks the backup.
-            try { cloud.pullAgentSets() } catch (error: CancellationException) { throw error } catch (_: Exception) {}
             cloud.upload(inputData.getString("owner"), inputData.getString("generation"))
             Result.success()
         } catch (error: CancellationException) { throw error }

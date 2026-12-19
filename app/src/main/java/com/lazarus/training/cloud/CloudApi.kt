@@ -30,8 +30,6 @@ class CloudApi(private val http: CloudHttp) {
     }
     suspend fun account(token: String): String = json.decodeFromString<CloudAccount>(checked(http.execute(request("/v1/account", token).get().build(), 4096))).owner
     suspend fun list(token: String): List<CloudSnapshot> = json.decodeFromString<SnapshotList>(checked(http.execute(request("/v1/backups", token).get().build(), 128 * 1024))).backups
-    suspend fun agentSets(token: String, after: Long): List<com.lazarus.training.data.AgentSet> =
-        json.decodeFromString<AgentSetList>(checked(http.execute(request("/v1/agent-sets?after=$after", token).get().build(), 1024 * 1024))).sets
     suspend fun upload(token: String, pending: PendingUpload): CloudSnapshot {
         val result = http.execute(request("/v1/backups/${pending.id}", token)
             .header("X-Device-Id", pending.deviceId)

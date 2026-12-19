@@ -1,7 +1,8 @@
 #!/usr/bin/env bun
 // Lazarus agent CLI: lets a personal agent log sets and read training data.
 // It writes append-only rows to the agent_sets table in the same Turso database
-// as cloud backup, and reads the phone's data from its latest backup snapshot.
+// the phone syncs with (app: Backup > Agent sync), and reads the phone's data from
+// its latest snapshot there.
 // No server of its own, no dependencies. Every command prints one JSON object.
 import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
@@ -21,9 +22,8 @@ Exercise names match case-insensitively; a partial name works when only one
 exercise contains all its words ("bench" -> "Barbell bench press").
 
 Environment:
-  LAZARUS_TURSO_URL     Turso database URL (the cloud backup database)
+  LAZARUS_TURSO_URL     Turso database URL (the same one entered in the app)
   LAZARUS_TURSO_TOKEN   Turso token for that database
-  LAZARUS_OWNER         optional; detected when the database has one account
   LAZARUS_AGENT_HOME    optional; queue and cache directory (default ~/.lazarus-agent)
   TZ                    your timezone, e.g. America/Sao_Paulo (sets the day boundary)`;
 
@@ -54,7 +54,7 @@ const cachePath = join(home, 'cache.json');
 async function query(statements: { sql: string; args?: Value[] }[]): Promise<Row[][]> {
   const base = process.env.LAZARUS_TURSO_URL;
   const token = process.env.LAZARUS_TURSO_TOKEN;
-  if (!base || !token) throw new Fail('Set LAZARUS_TURSO_URL and LAZARUS_TURSO_TOKEN (the Turso database used by cloud backup).');
+  if (!base || !token) throw new Fail('Set LAZARUS_TURSO_URL and LAZARUS_TURSO_TOKEN (the Turso database the app syncs with).');
   const url = base.replace(/^libsql:\/\//, 'https://').replace(/\/$/, '') + '/v2/pipeline';
   const toArg = (v: Value) => v === null ? { type: 'null' } : typeof v === 'number' ? { type: 'integer', value: String(Math.trunc(v)) } : { type: 'text', value: v };
   let response: Response;
@@ -76,12 +76,9 @@ async function query(statements: { sql: string; args?: Value[] }[]): Promise<Row
   });
 }
 
+// The phone and the agent share one personal database and the owner "personal" (TursoSync.OWNER).
 async function owner(): Promise<string> {
-  if (process.env.LAZARUS_OWNER) return process.env.LAZARUS_OWNER;
-  const [rows] = await query([{ sql: 'SELECT DISTINCT owner FROM snapshots LIMIT 2' }]);
-  if (rows.length === 1) return String(rows[0].owner);
-  if (rows.length === 0) throw new Fail('No cloud backup found yet. In the app: Backup > sign in > Enable cloud backup, then run sync.');
-  throw new Fail('Several accounts back up to this database. Set LAZARUS_OWNER to yours ("<clientId>:<userId>" from the snapshots table).');
+  return process.env.LAZARUS_OWNER || 'personal';
 }
 
 //
@@ -215,6 +212,7 @@ function records(sets: Done[]) {
 
 function resolve(cache: Cache, name: string): Exercise {
   const all = cache.backup.exercises;
+  if (!all.length) throw new Fail('No exercises yet: the phone has not synced. In the app: Backup > Agent sync > Connect, then run sync here.');
   const exact = all.find(e => e.name.toLowerCase() === name.toLowerCase());
   if (exact) return exact;
   const words = name.toLowerCase().split(/\s+/).filter(Boolean);

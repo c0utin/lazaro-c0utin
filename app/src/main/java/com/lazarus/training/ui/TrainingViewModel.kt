@@ -29,6 +29,7 @@ import kotlinx.coroutines.withContext
 class TrainingViewModel(application: Application, private val savedState: SavedStateHandle) : AndroidViewModel(application) {
     private val repository = (application as LazarusApplication).repository
     private val cloud = (application as LazarusApplication).cloud
+    private val turso = (application as LazarusApplication).turso
     private val _data = MutableStateFlow<TrainingData?>(null)
     val data = _data.asStateFlow()
     private val _pending = MutableStateFlow(0)
@@ -92,6 +93,7 @@ class TrainingViewModel(application: Application, private val savedState: SavedS
         _data.value = repository.snapshot()
         _historyEdit.value = null
         cloud.scheduleBackup()
+        turso.schedule()
         feedbackChannel.send(Feedback("Session updated"))
     }
     fun discardHistoryEdit() = submit { repository.discardHistoryEdit(); _historyEdit.value = null }
@@ -148,6 +150,7 @@ class TrainingViewModel(application: Application, private val savedState: SavedS
         repository.deleteFinishedWorkout(id)
         if (selectedWorkout.value == id) closeWorkout()
         cloud.scheduleBackup()
+        turso.schedule()
         feedbackChannel.send(Feedback("Session deleted"))
     }
     fun removeSet(id: String) = submit {
@@ -164,6 +167,7 @@ class TrainingViewModel(application: Application, private val savedState: SavedS
         repository.finishWorkout(id)
         closeWorkout()
         cloud.scheduleBackup()
+        turso.schedule()
         feedbackChannel.send(Feedback("Workout saved"))
     }
     fun discardWorkout(id: String) = submit { repository.discardWorkout(id); closeWorkout() }
@@ -192,7 +196,7 @@ class TrainingViewModel(application: Application, private val savedState: SavedS
         val preview = _restore.value ?: return
         _restore.value = null
         submit {
-            cloud.restore(preview.cloudOwner) { repository.restore(preview.backup) }
+            cloud.restore(preview.cloudOwner) { turso.restore { repository.restore(preview.backup) } }
             _historyEdit.value = null
             closeWorkout()
             dismissRecord()

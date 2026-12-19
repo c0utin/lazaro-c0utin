@@ -1,5 +1,9 @@
 package com.lazarus.training.ui
 
+import androidx.compose.ui.platform.LocalContext
+import com.lazarus.training.LazarusApplication
+import com.lazarus.training.cloud.CloudConfig
+
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Insights
@@ -270,7 +274,8 @@ private fun HistoryScreen(data: TrainingData, vm: TrainingViewModel) {
 private fun BackupScreen(data: TrainingData, busy: Boolean, training: TrainingViewModel, onExport: () -> Unit, onImport: () -> Unit) {
     LazyColumn(contentPadding = PaddingValues(20.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
         item { SectionHeading("Backups", "${quantity(data.workouts.size, "workout")} · ${quantity(data.exercises.size, "exercise")} · ${quantity(data.sets.size, "set")}") }
-        item { CloudBackupPanel(training, data.workouts.size) }
+        item { TursoPanel((LocalContext.current.applicationContext as LazarusApplication).turso, data.workouts.size) }
+        if (CloudConfig.configured) item { CloudBackupPanel(training, data.workouts.size) }
         item {
             InfoCard("Keep a backup", "Export JSON to Downloads or your file provider.") {
                 Button(onClick = onExport, enabled = !busy, modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)) { Text("Export backup") }

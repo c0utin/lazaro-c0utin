@@ -23,7 +23,7 @@ class MainActivity : ComponentActivity() {
     // Bring in sets your agent logged while the app was closed.
     override fun onStart() {
         super.onStart()
-        (application as LazarusApplication).cloud.schedulePull()
+        (application as LazarusApplication).turso.schedule()
     }
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
